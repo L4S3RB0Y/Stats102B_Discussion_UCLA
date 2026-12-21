@@ -1,0 +1,412 @@
+---
+title: "Stats 102B Week 1 Discussion"
+format: beamer
+author: "Eduard Bueno"
+editor: visual
+---
+
+## Agenda
+
+-   Introduction (About Me)
+
+-   Logistics & Communication
+
+-   How to Succeed & Work-Life Balance
+
+-   **Lecture Recap**
+
+-   **Homework 1 Hints**
+
+## Logistics & Contact
+
+-   **Office Hours:** - \[Thursday and Friday\] at \[11AM - 12PM\]
+
+    -   Location: \[MS 8349\] or on Zoom
+
+-   **Contact:** \[eduardmlbueno\@g.ucla.edu\]
+
+    -   *Subject Line:* Please use "Stats 102A - \[Topic\]"
+
+-   **Materials:** All slides and demo code will be on BruinLearn.
+
+-   **TA Zoom Link**: [link](https://ucla.zoom.us/j/93630614114?pwd=vsbBvuQaI7fbdlSF6CCWnBTNhHzsQx.1)
+
+-   Meeting ID: 936 3061 4114
+
+-   Passcode: 510179
+
+## How to Succeed in Stats 102B
+
+> "You are a student, but you are a human first."
+
+1.  **Work-Life Balance:** - Code often breaks when you are tired.
+    -   It is okay to step away and disconnect.
+    -   This quarter is a marathon, not a sprint.
+2.  **Start Early:** Code execution takes time. Do not start HW the night before.
+    -   Pace your HW progress, do a problem a day.
+3.  **Use your resources** - Professor George and I are good resources when you have questions. Use office hours or ask us through email.
+
+## What are we studying in 102B ?
+
+Optimization problems are at the heart of Statistics and Machine Learning. The workflow generally follows two main objectives:
+
+1.  **Formulate the Model:** Define the statistical model $\mathcal{M}$ (e.g., linear/logistic regression, principal components, neural networks).
+2.  **Translate to Optimization:** Convert model $\mathcal{M}$ into a mathematical optimization problem of the form:
+
+$$\min_{x \in D} f(x)$$
+
+Where:
+
+-   $f(\cdot)$ is the **objective function** we aim to minimize.
+-   $x$ is the (multivariate) **argument** of the function.
+-   $D$ is the **domain** of interest for the argument.
+
+> **Goal of STAT 102B:** Learn and study the computational algorithms required to solve this exact optimization problem.
+
+## Why Study Optimization in STAT 102B?
+
+-   **It is the Engine of Machine Learning:** Translating a statistical model into an optimization problem is how we actually find the optimal parameters from data.
+-   **Beyond the "Black Box":** Software packages (in R or Python) often offer multiple algorithms for the same model. Understanding optimization allows you to choose the algorithm that works best for your specific constraints.
+-   **Deeper Insights & Innovation:** Studying a model through an optimization lens reveals its underlying properties (e.g., seeing how ridge regression mitigates multicollinearity). Mastering this empowers you to formulate entirely new models.
+-   **Mathematical Necessity:** For most modern models (like logistic regression or neural networks), no closed-form mathematical solution exists. General-purpose algorithms, such as gradient descent, are strictly required to train them.
+
+## Matrix Differentiation: Recap
+
+Let $y$ denote an $m \times 1$ vector, $x$ denote an $n \times 1$ vector, and $A$ denote an $m \times n$ matrix that does not depend on $x$ and $y$.
+
+We use the **numerator layout** (Jacobian formulation) for derivatives, where the derivative of an $m \times 1$ vector with respect to an $n \times 1$ vector is an $n \times m$ matrix.
+
+## (i) Linear Transformation
+
+If $y = Ax$ is a linear transformation, then:
+
+$$\frac{\partial y}{\partial x} = A^T$$
+
+**Working Example:** Let $A = \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}$ and $x = \begin{bmatrix} x_1 \\ x_2 \end{bmatrix}$.
+
+Then $y = Ax = \begin{bmatrix} x_1 + 2x_2 \\ 3x_1 + 4x_2 \end{bmatrix}$.
+
+Taking partial derivatives of $y_1$ and $y_2$ with respect to $x_1$ and $x_2$: $$\frac{\partial y}{\partial x} = \begin{bmatrix} \frac{\partial y_1}{\partial x_1} & \frac{\partial y_2}{\partial x_1} \\ \frac{\partial y_1}{\partial x_2} & \frac{\partial y_2}{\partial x_2} \end{bmatrix} = \begin{bmatrix} 1 & 3 \\ 2 & 4 \end{bmatrix} = A^T$$
+
+## (ii) Bilinear Form
+
+Let $a$ denote the scalar $a = y^T Ax$. Then:
+
+$$\frac{\partial a}{\partial x} = A^T y \quad \text{and} \quad \frac{\partial a}{\partial y} = Ax$$
+
+**Working Example:** Let $A = \begin{bmatrix} 1 & 0 \\ 0 & 2 \end{bmatrix}$, $x = \begin{bmatrix} x_1 \\ x_2 \end{bmatrix}$, $y = \begin{bmatrix} y_1 \\ y_2 \end{bmatrix}$. $a = \begin{bmatrix} y_1 & y_2 \end{bmatrix} \begin{bmatrix} x_1 \\ 2x_2 \end{bmatrix} = y_1 x_1 + 2y_2 x_2$
+
+Derivative with respect to $x$: $$\frac{\partial a}{\partial x} = \begin{bmatrix} \frac{\partial a}{\partial x_1} \\ \frac{\partial a}{\partial x_2} \end{bmatrix} = \begin{bmatrix} y_1 \\ 2y_2 \end{bmatrix} = \begin{bmatrix} 1 & 0 \\ 0 & 2 \end{bmatrix} \begin{bmatrix} y_1 \\ y_2 \end{bmatrix} = A^T y$$
+
+## (iii) Quadratic Form
+
+Let $a$ denote the quadratic form $a = x^T Ax$. Then: $$\frac{\partial a}{\partial x} = (A + A^T)x = Ax + A^T x$$ *In particular, if* $A$ is symmetric, then $\frac{\partial a}{\partial x} = 2Ax$.
+
+**Working Example:** Let $A = \begin{bmatrix} 1 & 2 \\ 2 & 3 \end{bmatrix}$ (which is symmetric) and $x = \begin{bmatrix} x_1 \\ x_2 \end{bmatrix}$. $a = x_1(x_1 + 2x_2) + x_2(2x_1 + 3x_2) = x_1^2 + 4x_1 x_2 + 3x_2^2$
+
+Taking the derivative w.r.t $x$: $$\frac{\partial a}{\partial x} = \begin{bmatrix} 2x_1 + 4x_2 \\ 4x_1 + 6x_2 \end{bmatrix} = 2 \begin{bmatrix} 1 & 2 \\ 2 & 3 \end{bmatrix} \begin{bmatrix} x_1 \\ x_2 \end{bmatrix} = 2Ax$$
+
+## (iv) Inner Product Chain Rule
+
+Let $m = n$ and $a$ denote the scalar $a = y^T x$, where $y$ and $x$ are both functions of a vector $z$. Then (by the Product/Chain rule):
+
+$$\frac{\partial a}{\partial z} = \frac{\partial y}{\partial z}x + \frac{\partial x}{\partial z}y$$
+
+**Working Example:** Let $z = \begin{bmatrix} z_1 \\ z_2 \end{bmatrix}$, $y(z) = \begin{bmatrix} z_1^2 \\ z_2 \end{bmatrix}$, $x(z) = \begin{bmatrix} 2z_1 \\ z_2^2 \end{bmatrix}$. $a = y^T x = 2z_1^3 + z_2^3 \implies \frac{\partial a}{\partial z} = \begin{bmatrix} 6z_1^2 \\ 3z_2^2 \end{bmatrix}$.
+
+*Using the formula:* $\frac{\partial y}{\partial z} = \begin{bmatrix} 2z_1 & 0 \\ 0 & 1 \end{bmatrix}$, $\frac{\partial x}{\partial z} = \begin{bmatrix} 2 & 0 \\ 0 & 2z_2 \end{bmatrix}$ $$\left( \begin{bmatrix} 2z_1 & 0 \\ 0 & 1 \end{bmatrix} \begin{bmatrix} 2z_1 \\ z_2^2 \end{bmatrix} \right) + \left( \begin{bmatrix} 2 & 0 \\ 0 & 2z_2 \end{bmatrix} \begin{bmatrix} z_1^2 \\ z_2 \end{bmatrix} \right) = \begin{bmatrix} 4z_1^2 \\ z_2^2 \end{bmatrix} + \begin{bmatrix} 2z_1^2 \\ 2z_2^2 \end{bmatrix} = \begin{bmatrix} 6z_1^2 \\ 3z_2^2 \end{bmatrix}$$
+
+## (v) Squared Norm Chain Rule
+
+Let $a$ denote the scalar $a = x^T x$, where $x$ is a function of a vector $z$. Then:
+
+$$\frac{\partial a}{\partial z} = 2 \frac{\partial x}{\partial z} x$$
+
+**Working Example:** Let $z = \begin{bmatrix} z_1 \\ z_2 \end{bmatrix}$ and $x(z) = \begin{bmatrix} z_1^2 \\ z_2^3 \end{bmatrix}$. $a = x^T x = z_1^4 + z_2^6 \implies \frac{\partial a}{\partial z} = \begin{bmatrix} 4z_1^3 \\ 6z_2^5 \end{bmatrix}$.
+
+*Using the formula:* The Jacobian of $x$ w.r.t $z$ is $\frac{\partial x}{\partial z} = \begin{bmatrix} 2z_1 & 0 \\ 0 & 3z_2^2 \end{bmatrix}$. $$2 \left( \begin{bmatrix} 2z_1 & 0 \\ 0 & 3z_2^2 \end{bmatrix} \begin{bmatrix} z_1^2 \\ z_2^3 \end{bmatrix} \right) = 2 \begin{bmatrix} 2z_1^3 \\ 3z_2^5 \end{bmatrix} = \begin{bmatrix} 4z_1^3 \\ 6z_2^5 \end{bmatrix}$$
+
+## The Beauty of Quadratic Functions in Optimization
+
+Before diving into specific models, it is helpful to understand why quadratic functions are the "gold standard" in optimization:
+
+-   **Closed-Form Solutions:** For most multivariate functions, solving the first-order necessary condition $\nabla f(x) = 0$ is analytically impossible. Quadratic functions are a rare exception where algebraic manipulation easily yields an exact, closed-form solution.
+-   **Guaranteed Global Minima:** If the Hessian matrix ($\nabla^2 f(x)$) of a quadratic function is positive definite, the function curves upwards uniformly like a bowl. This means the function is strictly convex, guaranteeing that the local minimum found is also the global minimum.
+-   **The Foundation of Iterative Algorithms:** Even when our objective function is not quadratic, general-purpose algorithms like Gradient Descent work by finding the minimum of a *local quadratic approximation* of the function at the current step to decide where to move next.
+
+## Least Squares as a Quadratic Function
+
+In linear regression, our objective is to minimize the squared error loss: $$f(\beta) = \frac{1}{2m} \|y - X\beta\|_2^2$$
+
+Expanding the squared $\ell_2$ norm reveals its quadratic nature: $$f(\beta) = \frac{1}{2m} (y - X\beta)^T (y - X\beta)$$ $$f(\beta) = \frac{1}{2m} (y^Ty - y^TX\beta - \beta^TX^Ty + \beta^TX^TX\beta)$$
+
+Since $y^TX\beta$ is a scalar, it equals its transpose $\beta^TX^Ty$. Thus: $$f(\beta) = \frac{1}{2m} \beta^T(X^TX)\beta - \frac{1}{m} (X^Ty)^T\beta + \frac{1}{2m} y^Ty$$
+
+This matches the standard quadratic form: $f(x) = \frac{1}{2}x^TAx + b^Tx + c$.
+
+## Least Squares: A Quadratic Objective
+
+**Connection to STAT 102B Goals:**
+
+Because this is a quadratic, we can take the gradient with respect to $\beta$, set it to zero, and solve it exactly to find $\hat{\beta} = (X^TX)^{-1}X^Ty$.
+
+*However*, calculating the inverse of $X^TX$ is computationally expensive when dealing with many predictors.
+
+Furthermore, if we add constraints to this quadratic function (like in Lasso or Ridge regression), this analytical solution breaks down entirely. Hence, the need for iterative optimization algorithms that can find the minimum without relying on expensive matrix inversions.
+
+## First-Order Condition: The Gradient
+
+**What is it?** For a differentiable scalar-valued function $f: \mathbb{R}^n \rightarrow \mathbb{R}$, the gradient $\nabla f(x)$ is the column vector containing all $n$ first-order partial derivatives.
+
+**What is it used for?**
+
+1.  **Finding Critical Points:** The **First-Order Necessary Condition** states that if $x^*$ is a local minimizer, then it must be a stationary point: $$\nabla f(x^*) = 0$$
+
+2.  **Direction of Movement:** Geometrically, the gradient points in the direction of *steepest ascent*. In optimization algorithms like Gradient Descent, we move in the opposite direction, $-\nabla f(x)$, to go downhill.
+
+## Calculating the Gradient: An Example
+
+Let $f: \mathbb{R}^3 \rightarrow \mathbb{R}$ be defined as: $$f(x_1, x_2, x_3) = x_1^2 x_2 + 2x_2 x_3^2 - 3x_1$$
+
+**Step 1: Calculate partial derivatives**
+
+-   $\frac{\partial f}{\partial x_1} = 2x_1 x_2 - 3$
+-   $\frac{\partial f}{\partial x_2} = x_1^2 + 2x_3^2$
+-   $\frac{\partial f}{\partial x_3} = 4x_2 x_3$
+
+**Step 2: Form the gradient vector** $$\nabla f(x) = \begin{bmatrix} 2x_1 x_2 - 3 \\ x_1^2 + 2x_3^2 \\ 4x_2 x_3 \end{bmatrix}$$
+
+Evaluating this at a specific point, say $x = (2, -1, 1)$: $$\nabla f(2, -1, 1) = \begin{bmatrix} 2(2)(-1) - 3 \\ (2)^2 + 2(1)^2 \\ 4(-1)(1) \end{bmatrix} = \begin{bmatrix} -7 \\ 6 \\ -4 \end{bmatrix}$$
+
+## Second-Order Condition, The Hessian
+
+**What is it?**
+
+For a twice-differentiable function, the Hessian $H(x)$ or $\nabla^2 f(x)$ is the $n \times n$ symmetric matrix containing all second-order partial derivatives.
+
+**What does it inform us about?**
+
+The Hessian describes the **local curvature** of the function. - If the Hessian is **positive definite** ($v^T H v > 0$ for all non-zero vectors $v$), the function curves upwards in *every* direction.
+
+Geometrically, it looks like a bowl.
+
+## Hessian part 2
+
+**What is it used for?**
+
+It provides the **Second-Order Sufficient Condition**. The condition $\nabla f(x) = 0$ only tells us the slope is flat (it could be a minimum, maximum, or saddle point). However, if:
+
+1.  $\nabla f(x^*) = 0$ (Stationary point)
+
+2.  $\nabla^2 f(x^*) \succ 0$ (Hessian is positive definite)
+
+Why do we need it to be PD/PSD? so that we **avoid maxima and saddle points**.
+
+## Calculating the Hessian: An Example
+
+Continuing with $f(x_1, x_2, x_3) = x_1^2 x_2 + 2x_2 x_3^2 - 3x_1$.
+
+**Step 1: Differentiate the gradient to find second partials** We take our partial derivatives and differentiate them again to form the matrix: $$\nabla^2 f(x) = \begin{bmatrix} 
+\frac{\partial^2 f}{\partial x_1^2} & \frac{\partial^2 f}{\partial x_1 \partial x_2} & \frac{\partial^2 f}{\partial x_1 \partial x_3} \\ 
+\frac{\partial^2 f}{\partial x_2 \partial x_1} & \frac{\partial^2 f}{\partial x_2^2} & \frac{\partial^2 f}{\partial x_2 \partial x_3} \\ 
+\frac{\partial^2 f}{\partial x_3 \partial x_1} & \frac{\partial^2 f}{\partial x_3 \partial x_2} & \frac{\partial^2 f}{\partial x_3^2} 
+\end{bmatrix} = \begin{bmatrix} 
+2x_2 & 2x_1 & 0 \\ 
+2x_1 & 0 & 4x_3 \\ 
+0 & 4x_3 & 4x_2 
+\end{bmatrix}$$
+
+## Next Page
+
+**Step 2: Evaluate at the point** $x = (2, -1, 1)$ $$\nabla^2 f(2, -1, 1) = \begin{bmatrix} 
+2(-1) & 2(2) & 0 \\ 
+2(2) & 0 & 4(1) \\ 
+0 & 4(1) & 4(-1) 
+\end{bmatrix} = \begin{bmatrix} 
+-2 & 4 & 0 \\ 
+4 & 0 & 4 \\ 
+0 & 4 & -4 
+\end{bmatrix}$$
+
+## When are all Local Minima also Global Minima?
+
+For many optimization problems, finding a local minimum does not guarantee we have found the best possible solution (the global minimum).
+
+Under what condition does Local -\> Global?
+
+When the function is **Convex**
+
+For any twice-differentiable function f:
+
+f being convex is equivalent to Hessian being Positive Semi-Definite:
+
+$$f \text{ is convex} \iff \nabla^2 f(x) \succeq 0 \quad \forall x \in \text{dom}(f)$$
+
+## Iterative Optimization: The Need for General Purpose Algorithms
+
+Ideally, we would find a minimum by solving the first-order necessary condition $\nabla f(x) = 0$ analytically.
+
+However, closed-form solutions are generally **intractable** (with rare exceptions, like quadratic functions in linear regression).
+
+-   **Univariate Case:** Solving $f'(x) = 0$ analytically can be impossible due to transcendental equations (e.g., $x \cos(x) + e^x = 0$).
+
+-   **Multivariate Case:** In higher dimensions ($n \gg 1$), algebraic manipulation is rarely feasible. Systems of non-linear equations are notoriously difficult to solve.
+
+**The Solution:** We cannot rely on analytical derivations. We must use iterative, general-purpose algorithms to approximate the solution step-by-step.
+
+## Elements of Iterative Descent
+
+To design an iterative descent algorithm, we must make three sequential choices to guide the algorithm from an initial guess to the optimal solution:
+
+1.  **Descent Direction:** What direction should we move in the parameter space to ensure we are going "downhill"?
+
+2.  **Step Size (Learning Rate):** How far should we move in that chosen direction?
+
+3.  **Stopping Criterion:** How do we know when we have reached the minimum and should stop the algorithm?
+
+## Generating the Next Iterate
+
+The core idea of iterative descent is to start with an initial guess $x_0 \in \mathbb{R}^n$ and successively generate a sequence of iterates $x_1, x_2, \dots, x_k, x_{k+1}$ such that the function value strictly decreases: $$f(x_{k+1}) \le f(x_k)$$
+
+We generate the next iterate $x_{k+1}$ according to the update rule: $$x_{k+1} = x_k + \eta_k d_k$$
+
+Where:
+
+-   $d_k \in \mathbb{R}^n$ is the **descent direction**.
+
+-   $\eta_k \in \mathbb{R}_+$ is the **step size** (learning rate).
+
+## Designing the Descent Direction
+
+Assuming $f$ is differentiable, a first-order Taylor expansion around $x_k$ gives: $$f(x_{k+1}) = f(x_k + \eta_k d_k) \approx f(x_k) + \eta_k [\nabla f(x_k)]^T d_k$$
+
+To guarantee that our function value decreases ($f(x_{k+1}) < f(x_k)$), we must satisfy: $$[\nabla f(x_k)]^T d_k < 0$$
+
+**Why the Negative Gradient?** The most common choice for the descent direction is $d_k = -\nabla f(x_k)$. It is the optimal choice because it is mathematically guaranteed to be a descent direction: $$[\nabla f(x_k)]^T [-\nabla f(x_k)] = -\|\nabla f(x_k)\|_2^2 < 0$$
+
+## Step Size Design
+
+Even with a perfect downhill direction, a step size that is too large might overshoot the minimum.
+
+Let $g(\eta) = f(x_k + \eta d_k)$. Based on our descent direction design, we know $g'(0) = [\nabla f(x_k)]^T d_k < 0$.
+
+Using a Taylor expansion on $g(\eta)$: $$g(\eta) \approx g(0) + \eta g'(0)$$
+
+Because $g'(0) < 0$, this guarantees mathematically that there is *always* some sufficiently small step size $\eta > 0$ such that: $$g(\eta) \le g(0) \implies f(x_k + \eta d_k) \le f(x_k)$$
+
+## Gradient Descent & Stopping Criteria
+
+The full Gradient Descent loop is: $x_{k+1} = x_k - \eta_k \nabla f(x_k)$
+
+We repeat this until a **stopping criterion** falls below a specified `tolerance` (typically a very small value like $10^{-5}$ or $10^{-6}$).
+
+Common stopping criteria include:
+
+1.  **Gradient Norm:** $\|\nabla f(x_k)\|_2 \le \text{tolerance}$
+    -   *Logic:* If the gradient is essentially zero, we have found a stationary point satisfying $\nabla f(x^*) = 0$.
+2.  **Function Value Change:** $|f(x_{k+1}) - f(x_k)| \le \text{tolerance}$
+    -   *Logic:* Improvements in the objective function value are saturating.
+3.  **Iterate Movement:** $\|x_{k+1} - x_k\|_2 \le \text{tolerance}$
+    -   *Logic:* The steps between iterations have become negligibly small.
+
+## Example
+
+```{r, echo=TRUE}
+# Define the objective function and its gradient
+f <- function(x) {
+  x^2
+}
+
+grad_f <- function(x) {
+  2 * x
+}
+
+#Gradient Descent Setup
+x_current <- 9         # Starting point
+eta <- 0.85            # High learning rate to force "bouncing"
+iterations <- 10       # Keep iterations low to clearly see the bounces
+
+# Vectors to store the path for plotting
+x_path <- numeric(iterations + 1)
+y_path <- numeric(iterations + 1)
+
+x_path[1] <- x_current
+y_path[1] <- f(x_current)
+```
+
+## Example cont.
+
+```{r, echo=TRUE}
+# Run Gradient Descent
+for (i in 1:iterations) {
+
+  gradient <- grad_f(x_current)
+  
+  # Update the current x value
+  x_current <- x_current - (eta * gradient)
+  
+  # Store the new position
+  x_path[i + 1] <- x_current
+  y_path[i + 1] <- f(x_current)
+}
+```
+
+## Plot
+
+```{r}
+# Plotting the Results
+
+# Plot the true function curve first
+curve(f(x), from = -10, to = 10, col = "black", lwd = 2,
+      ylab = "f(x)", xlab = "x",
+      main = "Gradient Descent 'Bouncing' (Overshooting)")
+
+# Add a grid for easier reading
+grid()
+
+# Plot the points the algorithm visited
+points(x_path, y_path, col = "red", pch = 19, cex = 1.5)
+
+# Draw arrows to show the path and direction of the bounces
+for (i in 1:iterations) {
+  arrows(x0 = x_path[i], y0 = y_path[i], 
+         x1 = x_path[i + 1], y1 = y_path[i + 1], 
+         col = "blue", length = 0.1, lwd = 2)
+}
+
+# Highlight the theoretical minimum
+points(0, 0, col = "green", pch = 17, cex = 2)
+
+# Add a legend
+legend("top", legend = c("Objective Function f(x) = x^2", 
+                         "Gradient Descent Steps", 
+                         "Minimum"),
+       col = c("black", "blue", "green"), 
+       lwd = c(2, 2, NA), pch = c(NA, 19, 17))
+```
+
+## HW Tips
+
+Submission
+
+-   Submit 2 files
+
+    -   PDF containing the derivation, plots, and answers to questions only.
+
+    -   R/Python Script that is "Run Ready".
+
+Problem 1a:
+
+-   Find the theoretical minimum of the given function, Use first-order methods.
+
+-   Justify why this critical point is the minimum.
+
+1b:
+
+-   Use gradient descent algo to find the minimum numerically.
+
+-   2 scenarios, constant step-size vs backtracking line search
+
+    -   2 starting points for each method, may need multiple plots
+
+    -   additional plot for backtracking method, iteration vs step-size

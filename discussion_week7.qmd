@@ -1,0 +1,646 @@
+---
+title: "102B Week 7 Discussion"
+format: beamer
+editor: visual
+---
+
+## Discussion Overview
+
+-   **Regularization**: Cross Validation, Ridge Regression, LASSO, Proximal Gradient
+
+-   **Coordinate Descent**: 
+
+## The Problem of Overfitting
+
+-   **Generalization Goal:** Models must perform on unseen data, not just training sets.
+
+-   **Model Complexity:** Excessive features relative to observations lead to fitting noise instead of underlying patterns.
+
+-   **Bias-Variance Tradeoff:** Reducing training error often spikes test error.
+
+-   **Requirement:** A need for structural risk minimization via regularization.
+
+## Validation vs. Cross-Validation
+
+**K-Fold Cross-Validation**
+
+-   A resampling technique that splits data into $k$ subsets.
+
+-   The model trains on $k-1$ subsets and validates on the remaining one.
+
+-   This process repeats $k$ times. Ideal for datasets with limited sample sizes.
+
+**Proper Validation Set**
+
+-   A fixed portion (e.g., 20%) reserved exclusively for tuning hyperparameters (like $\lambda$).
+
+-   Prevents data leakage and ensures the final test set remains completely pure for evaluating the final production pipeline.
+
+## The Regularized Objective
+
+**Modifying the Loss Function** We solve the optimization problem by adding a complexity penalty term $R(\theta)$ to the standard loss function $L(\theta)$.
+
+$$ \min_{\theta} L(\theta; X, y) + \lambda R(\theta) $$
+
+**Key Components:**
+
+-   $\lambda$ is the complexity penalty tuning parameter (chosen via cross-validation).
+
+-   $R(\theta)$ restricts the parameter space.
+
+## Widely Used Penalty Terms
+
+| Penalty Type | Mathematical Form | Method Name |
+|------------------------|------------------------|------------------------|
+| L2 Norm (Squared) | $\sum \beta_j^2$ | Ridge Regression |
+| L1 Norm | $\sum |\beta_j|$ | Lasso Regression |
+| L2 Norm (Vector) | $\sqrt{\sum \beta_j^2}$ | Group Lasso |
+| L1 + L2 Norms | $\alpha \sum |\beta_j| + (1-\alpha) \sum \beta_j^2$ | Elastic Net |
+
+-   **Benefits:** Prevents fitting to noise, improves generalization, and gracefully handles multicollinearity.
+
+## Ridge Regression: L2 Overview
+
+**Motivation: Multicollinearity**
+
+Ridge regression shrinks coefficients toward zero proportionally. It is particularly valuable when predictors are highly correlated, as it stabilizes the inversion of the Gram matrix ($X^\top X$).
+
+**Key Characteristics:**
+
+-   Proportional Shrinkage of coefficients
+
+-   Handles Correlated Features exceptionally well
+
+-   Ensures Matrix Invertibility even when $p > n$
+
+## Ridge: Mathematical Derivation
+
+**Objective Function:** $$ L(\beta) = \frac{1}{2m} \left[ (y - X\beta)^\top (y - X\beta) + \lambda \beta^\top \beta \right] $$
+
+**Solution Steps:**
+
+1.  **Calculate Gradient:** $$ \nabla_{\beta}L(\beta) = \frac{1}{m}[-X^\top y + (X^\top X + \lambda I)\beta] $$
+
+2.  **Solve for Stationarity:** Set $\nabla_{\beta}L(\beta) = 0$
+
+3.  **Closed-Form Solution:** $$ \hat{\beta}_{ridge} = (X^\top X + \lambda I)^{-1}X^\top y $$
+
+## Ridge Geometry
+
+**The L2 Ball Constraint**
+
+-   In geometric terms, the L2 constraint region forms a hypersphere (a circle in 2D).
+
+-   The OLS loss function contours are elliptical.
+
+-   The Ridge solution occurs where the expanding OLS ellipse first touches the L2 constraint circle.
+
+-   Because the constraint surface is smooth (it has no sharp corners), the coefficients are shrunk toward zero but rarely reach *exactly* zero.
+
+## Gradient Descent for Ridge Regression - I
+
+**Objective Function:**
+$$
+L(\beta) = \frac{1}{2m} \|y - X\beta\|_2^2 + \lambda \frac{1}{2} \|\beta\|_2^2
+$$
+
+**Remark:**
+Note that in the new objective function, the regularization term is scaled by $\frac{1}{2}$ instead of $\frac{1}{2m}$.
+
+This would allow us to use small positive values of $\lambda$, irrespective of the number of observations in the data set.
+
+**Gradient:**
+$$
+\nabla_\beta L(\beta) = -\frac{1}{m} \left[ X^\top (y - X\beta) \right] + \lambda \beta
+$$
+
+**Gradient Descent Update:**
+$$
+\beta_{k+1} = \beta_k - \eta \left[ -\frac{1}{m} (X^\top (y - X\beta_k)) + \lambda \beta_k \right]
+$$
+
+## Gradient Descent for Ridge Regression - II
+
+**Remarks:**
+
+- $\eta$ is the step size and can be selected based on the strategies previously presented
+
+- The $\lambda \ge 0$ parameter is fixed and its best value is selected based on the validation set
+
+- GD stops when one of the standard stopping criteria is met; e.g., 
+
+$$
+\|\beta_{k+1} - \beta_k\|_2
+$$
+
+## Lasso Regression: L1 Sparsity
+
+**Least Absolute Shrinkage and Selection Operator**
+
+Lasso applies a constant L1 penalty to non-zero coefficients. Unlike Ridge, this leads to **sparsity**, where many coefficients become exactly zero.
+
+$$ \min_{\beta} \frac{1}{2m} ||y - X\beta||_2^2 + \lambda ||\beta||_1 $$
+
+**Key Characteristics:**
+
+-   Performs Automatic Variable Selection
+
+-   Eliminates Noise Features entirely, kinda like variable selection.
+
+-   Crucial for High Dimension ($p \gg n$) performance and interpretability
+
+
+## Why Does LASSO Force Sparsity?
+
+**Constant vs. Proportional Penalties**
+
+- **LASSO ($l_1$):** Applies a *constant* penalty to any non-zero coefficient. Small coefficients incur almost the exact same penalty force as massive ones, making it highly efficient for the optimizer to shove small, noisy coefficients to exactly zero.
+
+- **Ridge ($l_2$):** The penalty is *proportional* to the magnitude of the coefficient. As a coefficient shrinks toward zero, the penalty force weakens, meaning it rarely hits exactly zero.
+
+- **High-Dimensional Data ($p > m$):** Ridge keeps many small, non-zero coefficients, whereas LASSO isolates a few non-zero coefficients and discards the rest.
+
+## The Optimization Roadblock
+
+**Why Standard Gradient Descent Fails**
+
+The LASSO objective function combines two parts:
+
+1. A smooth, differentiable term (MSE): 
+
+$$f(\beta) = \frac{1}{2m} \|X\beta - y\|_2^2$$
+
+2. A non-smooth, non-differentiable term (Penalty): 
+
+$$g(\beta) = \lambda \|\beta\|_1$$
+
+- Unlike Ridge, LASSO has no closed-form algebraic solution.
+
+- Standard Gradient Descent cannot be used because the absolute value function $g(\beta)$ has a sharp "corner" at zero, making the gradient undefined at that point.
+
+## Introduction to Proximal Gradient Methods
+
+**Bypassing the Non-Differentiable Term**
+
+- Proximal Gradient methods are specifically designed for problems of the form $f(x) + g(x)$, where $f$ is differentiable and $g$ is not.
+
+- **The Strategy:** Split the problem in half. Take a standard gradient step on the smooth part, then apply a "Proximal Operator" to handle the non-smooth part.
+
+- **The Proximal Operator Intuition:** $prox_{t,g}(z)$ finds a new point that balances two competing goals:
+    
+    1. Minimize the penalty $g$.
+    
+    2. Stay physically close to the input point $z$ (controlled by step size $t$).
+
+
+## Soft-Thresholding: Proximal Operator for $\ell_1$ Norm
+
+- For $g(x) = \lambda\|x\|_1$, the proximal operator is the \textcolor{blue}{soft-thresholding function}:
+
+  $$
+  \text{prox}_{t,\lambda\|\cdot\|_1}(z)_i = S_{t,\lambda}(z_i) = 
+  \begin{cases} 
+  z_i - t\lambda & \text{if } z_i > t\lambda \\ 
+  0 & \text{if } |z_i| \le t\lambda \\ 
+  z_i + t\lambda & \text{if } z_i < -t\lambda 
+  \end{cases}
+  $$
+
+- or more compactly:
+
+  $$
+  S_{t,\lambda}(z) = \text{sign}(z) \cdot \max(|z| - t\lambda, 0)
+  $$
+
+- Key property: It looks at the current coeﬀicient. If thecoeﬀicient’s magnitude is smaller than the penalty threshold $\lambda t $ , it aggressively crushes it to exactly 0.
+
+## Pseudocode: Ridge Regression
+
+**Algorithm: Standard Gradient Descent**
+
+- **Objective:** $L(\beta) = \frac{1}{2m}\|y - X\beta\|_2^2 + \lambda \frac{1}{2}\|\beta\|_2^2$
+
+- **Initialize:** $\beta_0 \in \mathbb{R}^p$, step size $\eta$
+
+- **Loop** until convergence:
+    
+    1. Calculate the gradient of the entire objective function:
+    
+       $$\nabla_\beta L(\beta_k) = -\frac{1}{m}(X^\top(y - X\beta_k)) + \lambda\beta_k$$
+    
+    2. Update $\beta$:
+    
+       $$\beta_{k+1} = \beta_k - \eta \left[ \nabla_\beta L(\beta_k) \right]$$
+- **Return** $\hat{\beta}_{ridge}$
+
+## Pseudocode: LASSO Regression
+
+**Algorithm: Proximal Gradient Descent**
+
+- **Initialize:** $\beta_0 \in \mathbb{R}^p$, step size $\eta_k > 0$
+
+- **Loop** until convergence:
+    
+    1. **Gradient Step** (only on the smooth MSE loss $f$):
+    
+       $$\tilde{\beta}_k = \beta_k - \eta_k \left[ -\frac{1}{m}(X^\top(y - X\beta_k)) \right]$$
+    
+    2. **Proximal Step** (apply soft-thresholding to handle the $l_1$ penalty):
+    
+       $$\beta_{k+1} = \text{prox}_{\eta_k, \lambda\|\cdot\|_1}(\tilde{\beta}_k)$$
+- **Return** $\hat{\beta}_{lasso}$
+
+
+## Lasso Geometry
+
+**The L1 Diamond**
+
+-   The L1 constraint region forms a cross-polytope (a diamond/square rotated 45 degrees in 2D).
+
+-   The solution occurs where the OLS ellipse touches this diamond.
+
+-   Because the diamond has **sharp corners** that lie exactly on the axes, the ellipse is highly likely to intersect the constraint region at a corner.
+
+-   When it hits a corner, one or more coefficients are explicitly set to zero.
+
+## Comparing Ridge and LASSO
+```{r}
+#| label: fig-l1-vs-l2-geometry-r
+#| fig-cap: "Geometric comparison showing why Lasso (L1) forces sparsity while Ridge (L2) smoothly shrinks coefficients."
+#| layout-ncol: 2
+#| fig-width: 6
+#| fig-height: 6
+#| echo: false
+#| code-fold: true
+#| warning: false
+
+library(ggplot2)
+
+# 1. Set up the grid for the parameter space
+beta_seq <- seq(-2, 4, length.out = 100)
+grid <- expand.grid(b1 = beta_seq, b2 = beta_seq)
+
+# 2. Define the unconstrained OLS minimum 
+ols_b1 <- 2.5
+ols_b2 <- 2.5
+
+# 3. Calculate elliptical loss contours (simulating correlated features)
+grid$z <- (grid$b1 - ols_b1)^2 + 2 * (grid$b1 - ols_b1) * (grid$b2 - ols_b2) + 3 * (grid$b2 - ols_b2)^2
+
+# 4. Create geometric shapes for the constraints
+# L2 Circle points
+theta <- seq(0, 2*pi, length.out = 100)
+l2_radius <- 1.5
+circle_df <- data.frame(b1 = l2_radius * cos(theta), b2 = l2_radius * sin(theta))
+
+# L1 Diamond points
+l1_radius <- 1.5
+diamond_df <- data.frame(
+  b1 = c(0, l1_radius, 0, -l1_radius),
+  b2 = c(l1_radius, 0, -l1_radius, 0)
+)
+
+# ==========================================
+# Plot 1: Ridge Regression (L2 Penalty)
+# ==========================================
+p1 <- ggplot() +
+  # Loss contours
+  geom_contour(data = grid, aes(x = b1, y = b2, z = z), 
+               color = "red", alpha = 0.6, breaks = c(0.5, 2, 4, 7, 11, 16)) +
+  # L2 Constraint Circle
+  geom_polygon(data = circle_df, aes(x = b1, y = b2), 
+               fill = "royalblue", alpha = 0.2, color = "royalblue") +
+  # OLS and Ridge Points
+  geom_point(aes(x = ols_b1, y = ols_b2), color = "red", size = 3) +
+  geom_point(aes(x = 1.06, y = 1.06), color = "black", size = 3) +
+  # Axes and formatting
+  geom_hline(yintercept = 0, color = "black", linewidth = 0.5) +
+  geom_vline(xintercept = 0, color = "black", linewidth = 0.5) +
+  coord_fixed(xlim = c(-2, 4), ylim = c(-2, 4)) +
+  labs(title = "Ridge (L2)", 
+       subtitle = "Smooth constraint rarely hits zero",
+       x = expression(beta[1]), 
+       y = expression(beta[2])) +
+  theme_minimal(base_size = 14)
+
+# ==========================================
+# Plot 2: Lasso Regression (L1 Penalty)
+# ==========================================
+p2 <- ggplot() +
+  # Loss contours
+  geom_contour(data = grid, aes(x = b1, y = b2, z = z), 
+               color = "red", alpha = 0.6, breaks = c(1, 3, 6, 10, 15)) +
+  # L1 Constraint Diamond
+  geom_polygon(data = diamond_df, aes(x = b1, y = b2), 
+               fill = "forestgreen", alpha = 0.2, color = "forestgreen") +
+  # OLS and Lasso Points
+  geom_point(aes(x = ols_b1, y = ols_b2), color = "red", size = 3) +
+  geom_point(aes(x = 0, y = 1.5), color = "black", size = 3) +
+  # Axes and formatting
+  geom_hline(yintercept = 0, color = "black", linewidth = 0.5) +
+  geom_vline(xintercept = 0, color = "black", linewidth = 0.5) +
+  coord_fixed(xlim = c(-2, 4), ylim = c(-2, 4)) +
+  labs(title = "Lasso (L1)", 
+       subtitle = "Sharp corners force exact zero",
+       x = expression(beta[1]), 
+       y = expression(beta[2])) +
+  theme_minimal(base_size = 14)
+
+# Print both plots sequentially; Quarto will handle the side-by-side layout
+p1
+p2
+```
+
+
+## Coordinate Descent
+
+**The Curse of Dimensionality**
+
+-  Computing the full gradient vector $\nabla f(x)$ for large $n$ is computationally expensive.
+
+-  Full Gradient Descent (GD) takes steps that are combinations of all coordinates of $x$ simultaneously.
+
+**The Coordinate Descent Advantage**
+
+-  By keeping $n-1$ coordinates fixed, optimizing the single remaining coordinate becomes a 1-dimensional optimization problem.
+
+-  In models like Linear Regression or Lasso, this 1D problem has a fast, exact closed-form solution.
+
+-  Converges quickly when variables are "loosely coupled" or the target solution is sparse.
+
+## When to Use Which Method?
+
+**Stochastic Gradient Descent (SGD)**
+
+- **Mechanism:** Sub-samples rows (observations).  Uses a single data point or mini-batch to estimate the gradient.  Updates all parameters at once based on limited data.
+
+-  **Best for:** Massive datasets where the number of observations is very large, or the objective function is highly non-convex.
+
+**Coordinate Descent (CD)**
+
+- **Mechanism:** Sub-samples columns of the Design Matrix (predictors).  Uses all $m$ data points, but only looks at one predictor at a time.
+
+-  **Best for:** High-dimensional datasets where $p \gg m$ (e.g., Genomics, Lasso).
+
+## The Coordinate Descent Algorithm
+
+ Let $f:\mathbb{R}^n \rightarrow \mathbb{R}$ be a convex and differentiable function.
+
+**The Update Rule**
+ At iteration $k$, select coordinate $j_k \in \{1, \dots, n\}$ and update it according to:
+
+ $$x_{k+1}(j_k) = x_k(j_k) - \eta_k \nabla_{j_k} f(x_k)$$ 
+
+ where $\nabla_{j_k} f(x_k)$ is the $j_k$-th coordinate of the gradient vector.
+
+**Compact Mathematical Notation:**
+ $$x_{k+1} = x_k - \eta_k \nabla_{j_k} f(x_k) e_{j_k}$$
+ *(where $e_{j_k}$ is a vector of all zeros with a single 1 in the $j_k$ position)*.
+
+## The "Staircase" Trajectory of CD
+
+-  **SGD:** Takes noisy, zigzagging steps in $p$-dimensional space and rarely moves exactly along the parameter axes.
+
+-  **CD:** Moves strictly parallel to the coordinate axes. 
+
+-  This creates a sequence of orthogonal line searches, visually appearing as a "staircase" path toward the minimum.
+
+-  **Advantage for Sparsity:** Because CD isolates parameters, it easily uses the soft-thresholding operator to map coefficients exactly to zero, enforcing true sparsity.
+
+##
+
+```{r}
+#| label: fig-gd-vs-cd
+#| layout-ncol: 2
+#| fig-width: 6
+#| fig-height: 6
+#| echo: false
+#| code-fold: true
+#| warning: false
+
+library(ggplot2)
+
+# 1. Define a highly correlated quadratic objective function
+# f(B) = 0.5 * B^T Q B 
+# This creates stretched, elliptical contours. Minimum is at (0,0).
+Q <- matrix(c(1, 0.8, 0.8, 1), nrow = 2, ncol = 2)
+
+# 2. Setup the grid for the contour plot
+b_seq <- seq(-3, 3, length.out = 100)
+grid <- expand.grid(b1 = b_seq, b2 = b_seq)
+grid$z <- apply(grid, 1, function(row) {
+  b <- c(row[1], row[2])
+  0.5 * t(b) %*% Q %*% b
+})
+
+# 3. Simulate Gradient Descent
+eta <- 0.6  # Fixed step size
+beta_gd <- c(-2.5, 2.5) # Starting point
+path_gd <- data.frame(b1 = beta_gd[1], b2 = beta_gd[2])
+
+for (i in 1:10) {
+  grad <- Q %*% beta_gd           # Calculate full gradient
+  beta_gd <- beta_gd - eta * grad # Update both coordinates simultaneously
+  path_gd <- rbind(path_gd, c(beta_gd[1], beta_gd[2]))
+}
+
+# 4. Simulate Coordinate Descent
+beta_cd <- c(-2.5, 2.5) # Same starting point
+path_cd <- data.frame(b1 = beta_cd[1], b2 = beta_cd[2])
+
+for (i in 1:8) {
+  # Update b1 while holding b2 constant (closed-form exact minimum for b1)
+  # df/db1 = b1 + 0.8*b2 = 0 => b1 = -0.8*b2
+  beta_cd[1] <- -0.8 * beta_cd[2]
+  path_cd <- rbind(path_cd, c(beta_cd[1], beta_cd[2])) # Record step
+  
+  # Update b2 while holding b1 constant (closed-form exact minimum for b2)
+  # df/db2 = 0.8*b1 + b2 = 0 => b2 = -0.8*b1
+  beta_cd[2] <- -0.8 * beta_cd[1]
+  path_cd <- rbind(path_cd, c(beta_cd[1], beta_cd[2])) # Record step
+}
+
+# 5. Generate Gradient Descent Plot
+p_gd <- ggplot() +
+  geom_contour(data = grid, aes(x = b1, y = b2, z = z), color = "gray70", bins = 15) +
+  geom_path(data = path_gd, aes(x = b1, y = b2), color = "red", 
+            arrow = arrow(length = unit(0.1, "inches")), linewidth = 0.8) +
+  geom_point(data = path_gd, aes(x = b1, y = b2), color = "red", size = 2) +
+  geom_point(aes(x = 0, y = 0), color = "black", shape = 4, size = 5, stroke = 2) +
+  coord_fixed(xlim = c(-3, 3), ylim = c(-3, 3)) +
+  theme_minimal(base_size = 14) +
+  labs(title = "Gradient Descent", 
+       subtitle = "Moves diagonally using full gradient", 
+       x = expression(beta[1]), y = expression(beta[2]))
+
+# 6. Generate Coordinate Descent Plot
+p_cd <- ggplot() +
+  geom_contour(data = grid, aes(x = b1, y = b2, z = z), color = "gray70", bins = 15) +
+  geom_path(data = path_cd, aes(x = b1, y = b2), color = "blue", 
+            arrow = arrow(length = unit(0.1, "inches")), linewidth = 0.8) +
+  geom_point(data = path_cd, aes(x = b1, y = b2), color = "blue", size = 2) +
+  geom_point(aes(x = 0, y = 0), color = "black", shape = 4, size = 5, stroke = 2) +
+  coord_fixed(xlim = c(-3, 3), ylim = c(-3, 3)) +
+  theme_minimal(base_size = 14) +
+  labs(title = "Coordinate Descent", 
+       subtitle = "Staircase path strictly along axes", 
+       x = expression(beta[1]), y = expression(beta[2]))
+
+# Print plots (Quarto will handle side-by-side layout automatically)
+p_gd
+p_cd
+```
+
+
+## Remarks on Coordinate Descent
+
+-  It updates one coordinate (parameter) at a time while keeping others fixed.
+
+- **Highly Efficient When:**
+    
+    -  The objective function decomposes nicely across coordinates ($f(x) = \sum_{j=1}^n f_j(x_j)$).
+    
+    -  Closed-form updates are available, such as in regression problems.
+
+-  It is widely used for high-dimensional problems in statistics where full gradient methods become computationally prohibitive.
+
+
+
+## CD for Linear Regression - Objective Setup
+
+**Objective Function:**
+We want to minimize the Sum of Squared Errors (SSE):
+ $$\min_{\beta} \frac{1}{2m} \|y - X\beta\|_2^2 = \frac{1}{2m} \left\|y - \sum_{j=1}^p \beta_j x_j\right\|_2^2$$ 
+
+ where $x_j$ are column vectors of dimension $n$ containing the data for each variable.
+
+ **Goal:** Calculate the gradient of $SSE(\beta)$ with respect to a single isolated regression coefficient $\beta_j$.
+
+## CD for Linear Regression - Rewriting SSE
+
+Rewrite the $SSE(\beta)$ function to isolate $\beta_j$:
+ $$SSE(\beta) = \frac{1}{2m} \left\|y - \sum_{l=1, l \neq j} \beta_l x_l - \beta_j x_j\right\|_2^2$$ 
+
+ Let $r_j = y - \sum_{l=1, l \neq j} \beta_l x_l$ (This is the **partial residual** for variable $j$).
+
+Substitute $r_j$ back into the objective:
+ $$SSE(\beta_j) = \frac{1}{2m} \|r_j - \beta_j x_j\|_2^2$$
+
+Expand the squared norm:
+ $$= \frac{1}{2m} (r_j^\top r_j + \beta_j^2 x_j^\top x_j - 2\beta_j r_j^\top x_j)$$
+
+## CD for Linear Regression - Gradient & Solution
+
+Take the gradient of the expanded SSE with respect to $\beta_j$:
+ $$\nabla SSE_{\beta_j} = \frac{1}{m} (\beta_j x_j^\top x_j - r_j^\top x_j)$$ 
+
+ Since $\beta_j$ is a scalar, we find the exact minimum by setting the gradient to 0 and solving:
+
+ $$\nabla SSE_{\beta_j} = 0 \implies \beta_j = \frac{r_j^\top x_j}{x_j^\top x_j}$$
+
+*(This provides our fast, closed-form 1D update rule!)*
+
+## Pseudocode: CD for Linear Regression
+
+1.  **Initialize** $\beta_0 \in \mathbb{R}^p$.
+2.  **While** stopping criterion > tolerance **do**: 
+    -  **For** $j = 1, \dots, p$: 
+        
+        - 2.1 Calculate the partial residual: 
+           $$r_j = y - \sum_{l=1, l \neq j}^p \beta_l x_l$$
+        
+        - 2.2 Update the coefficient: 
+          $$\beta_j = \frac{r_j^\top x_j}{x_j^\top x_j}$$ 
+    
+    - Calculate the value of the stopping criterion.
+    
+
+## Pseudocode: CD for Ridge Regression
+
+*(Note: Adding the $l_2$ penalty modifies the denominator of our closed-form solution)*
+
+1.  **Initialize** $\beta_0 \in \mathbb{R}^p$.
+
+2.  **While** stopping criterion > tolerance **do**: 
+    
+    -  **For** $j = 1, \dots, p$: 
+        
+        - 2.1 Calculate the partial residual: 
+          
+          $$r_j = y - \sum_{l=1, l \neq j}^p \beta_l x_l$$
+        
+        - 2.2 Update the coefficient with penalty $\lambda$: 
+          
+          $$\beta_j = \frac{r_j^\top x_j}{x_j^\top x_j + \lambda}$$
+    
+    - Calculate the value of the stopping criterion.
+
+
+## CD for Lasso Regression - Step 1: The Setup
+
+ Lasso uses $l_1$ regularization. To update the $j$-th coefficient, we must minimize:
+$$\min_{\beta_j} \frac{1}{2m} \|r_j - \beta_j x_j\|_2^2 + \lambda |\beta_j|  = f(\beta_j) + \lambda g(\beta_j)$$
+
+From our Linear Regression steps, we know the minimizer of the unpenalized part $f(\beta_j)$ is:
+ $$\tilde{\beta}_j = \frac{r_j^\top x_j}{x_j^\top x_j}$$
+
+ Following proximal gradient logic, the update is written using the proximal operator:
+ $$\beta_j \leftarrow \text{prox}_{\dots, \lambda|\cdot|}(\tilde{\beta}_j)$$ 
+
+## CD for Lasso Regression - Step 2: Completing the Square
+
+Let's expand the unpenalized squared $l_2$ norm:
+ $$\min_{\beta_j} \frac{1}{2} \beta_j^2(x_j^\top x_j) - \beta_j(x_j^\top r_j) + \lambda|\beta_j|$$
+
+Factor out $(x_j^\top x_j)$ from the quadratic part to complete the square:
+ $$\min_{\beta_j} \frac{x_j^\top x_j}{2} \left( \beta_j - \frac{x_j^\top r_j}{x_j^\top x_j} \right)^2 + \lambda|\beta_j|$$
+
+ This perfectly matches the scaled proximal operator form $\arg\min_x \frac{a}{2}(x-z)^2 + \lambda|x|$ where:
+
+-  $a = x_j^\top x_j$ 
+
+-  $z = \frac{x_j^\top r_j}{x_j^\top x_j}$ 
+
+
+## CD for Lasso Regression - Step 3: Rescaling
+
+Our exact update is currently:
+ $$\beta_j \leftarrow \text{prox}_{\frac{1}{x_j^\top x_j}, \lambda|\cdot|} \left( \frac{x_j^\top r_j}{x_j^\top x_j} \right)$$ 
+
+ Apply the **Rescaling Property** $\left( \text{prox}_{\frac{1}{a}, \lambda|\cdot|}(v) = \frac{1}{a} \text{prox}_{1, \lambda|\cdot|}(av) \right)$:
+ $$\beta_j \leftarrow \frac{1}{x_j^\top x_j} \cdot \text{prox}_{1, \lambda|\cdot|} \left( x_j^\top x_j \cdot \frac{x_j^\top r_j}{x_j^\top x_j} \right)$$
+
+ The $x_j^\top x_j$ terms inside the operator elegantly cancel out:
+**Simplified Update:**
+ $$\beta_j \leftarrow \frac{1}{x_j^\top x_j} \cdot \text{prox}_{1, \lambda\|\cdot\|_1} (x_j^\top r_j)$$ 
+
+## CD for Lasso Regression - Step 4: The Final Update
+
+ Evaluating the standard proximal operator $\text{prox}_{1, \lambda|\cdot|}(z)$ gives the soft-thresholding function:
+
+$$\beta_j \leftarrow \frac{1}{x_j^\top x_j} \cdot \begin{cases} 
+x_j^\top r_j - \lambda, & \text{if } x_j^\top r_j > \lambda \\ 
+0, & \text{if } |x_j^\top r_j| \le \lambda \\ 
+x_j^\top r_j + \lambda, & \text{if } x_j^\top r_j < -\lambda 
+ \end{cases}$$ 
+
+**Major Computational Benefit:**
+ Thanks to the rescaling property, we only compare the raw dot product $x_j^\top r_j$ against $\lambda$.  We do *not* have to divide by $x_j^\top x_j$ before checking the threshold, saving millions of floating-point operations! 
+ 
+## Advantages and Limitations of Coordinate Descent
+
+**Advantages:**
+
+-  **Simple implementation**
+
+-  **Memory efficient:** There is no need to store the full gradient vector.
+
+-  **Scalability:** It works very well for large-scale optimization problems.
+
+-  **Sparsity:** It is highly efficient for sparse models [cite: 1250] , making it an ideal choice for models utilizing $l_1$ regularization (like LASSO).
+
+**Limitations:**
+
+-  **Structural Requirements:** It requires an additive structure in the coordinates/parameters to be effective.
+
+-  **Closed-Form Dependency:** It is most effective only if the gradient for each individual coordinate or parameter has an exact, closed-form solution.

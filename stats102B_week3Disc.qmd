@@ -1,0 +1,742 @@
+---
+title: "Stats 102B Week 3 Discussion"
+format: beamer
+editor: visual
+---
+
+## Agenda
+
+-   **Lecture Recap**:Adaptive Methods, Stochastic Gradient Descent, 
+-   **Homework 2 Hints**:
+
+# Adaptive methods
+
+## The Need for Adaptive Methods
+
+-   **The Limitation of Standard GD:** Standard Gradient Descent uses a single scalar step size $\eta$ for all coordinates.
+
+-   **The Problem:** If the optimization landscape is "long and narrow" (ill-conditioned), a single $\eta$ is either too small for the flat directions or too large for the steep directions, causing oscillation.
+
+-   **The Solution:** We want a vector of step sizes, unique to each parameter, that adapts based on the geometry of the function.
+
+-   *Note: In the following formulas, all multiplications, divisions, and square roots are element-wise (Hadamard product, denoted by* $\odot$).
+
+## AdaGrad: Motivation & Math
+
+-   **Motivation:** Give larger step sizes to rarely active coordinates, and smaller step sizes to frequently active, steep coordinates.
+
+-   **Step 1: Accumulate Squared Gradients.** We maintain a running sum of the squared gradients for each coordinate (initialize $s_{0} = 0$): $$s_{k} = s_{k-1} + g_{k} \odot g_{k}$$
+
+-   **Step 2: Adaptive Update.** Rescale the gradient by the inverse root of this history\[cite: 808\]: $$x_{k+1} = x_{k} - \frac{\eta}{\sqrt{s_{k}} + \epsilon} \odot g_{k}$$ *(where* $\epsilon \approx 10^{-8}$ prevents division by zero).
+
+## AdaGrad Pseudo
+
+Initialization:
+
+    s = 0    // Initialize sum of squared gradients
+
+For k = 1 to max_iter do:
+    
+     1. Compute gradient of the objective function
+    
+    g = compute_gradient(f(x)) 
+    
+    
+     2. Accumulate the squared gradients
+    
+    s = s + (g^2)
+    
+    
+     3. Update parameters
+    
+    x = x - (eta / (sqrt(s) + epsilon)) * g
+    
+End For
+
+## Pros and Cons
+
+-   **Pro**: Excellent for sparse data, like Natural Language Processing. Rare parameters get infrequent updates, keeping their $s_{k}$ small, which allows for larger step sizes when they finally appear.
+
+-   **Cons**: Monotonic Decay. Because $s_{k}$ is a sum of squares, it always grows. $\frac{\eta}{\sqrt{s_k}}$The denominator goes to infinity, forcing the step size to zero, which can cause the algorithm to stop prematurely.
+
+## RMSprop: Motivation & Math
+
+-   **Motivation**: Fix AdaGrad's ever-shrinking step sizes by preventing the denominator from growing to infinity.
+
+-   **The Fix**: Instead of a strict sum, use an Exponential Moving Average (EMA) of past squared gradients. This "forgets" old history.
+
+-   Step 1: EMA Accumulation. (Decay rate $\beta_{2} \in (0,1)$, typically $0.9$ or $0.99$): $$z_{k} = \beta_{2} z_{k-1} + (1 - \beta_{2})(g_{k} \odot g_{k})$$
+
+-   Step 2: The Update. $$x_{k+1} = x_{k} - \frac{\eta}{\sqrt{z_{k}} + \epsilon} \odot g_{k}$$
+
+## RMSprop: Pseudo
+
+Initialization:
+
+    z = 0    // Initialize moving average of squared gradients
+
+For k = 1 to max_iter do:
+
+     1. Compute gradient of the objective function
+     
+    g = compute_gradient(f(x)) 
+    
+     2. Update the moving average of squared gradients.
+     
+     Forgets old history based on beta2, adds fraction of new squared gradient
+    
+    z = beta2 * z + (1 - beta2) * (g^2)
+    
+     3. Update parameters
+    
+    x = x - (eta / (sqrt(z) + epsilon)) * g
+    
+
+## RMSprop Final Remarks
+
+-   Unlike AdaGrad, RMSprop does not keep accumulating all past squared gradients forever.
+
+-   Its effective step sizes often remain more usable in long stochastic training runs, making it suitable for non-convex problems (like Deep Neural Networks).
+
+## Adam: Motivation & Math
+
+-   Previous methods make you choose between Momentum and Adaptive step sizes? Why have not both!
+
+-   1st Moment (Momentum): Mean of gradients. $$m_{k} = \beta_{1} m_{k-1} + (1 - \beta_{1})g_{k}$$
+
+-   2nd Moment (RMSprop): Uncentered variance. $$z_{k} = \beta_{2} z_{k-1} + (1 - \beta_{2})(g_{k} \odot g_{k})$$
+
+-   Bias Correction: Since $m_0$ and $z_0$ start at 0, they are biased toward 0 early on. We correct this: $$\hat{m}_{k} = \frac{m_{k}}{1 - \beta_{1}^{k}}, \quad \hat{z}_{k} = \frac{z_{k}}{1 - \beta_{2}^{k}}$$
+
+-   Update Rule: $$x_{k+1} = x_k - \eta \frac{\hat{m}_k}{\sqrt{\hat{z}_k} + \epsilon}$$ Hyperparameters: $\beta_1, \beta_2, \epsilon$ for the Momentum Decay, Squared Gradient Decay, and epsilon to prevent catastrophic cancellation.
+
+## Adam Pseudo
+
+Initialization:
+    m = 0    // Initialize 1st moment vector
+    z = 0    // Initialize 2nd moment vector
+
+For k = 1 to max_iter do:
+
+     1. Compute gradient of the objective function
+     
+    g = compute_gradient(f(x)) 
+    
+     2. Update biased first moment estimate (Momentum)
+     
+    m = beta1 * m + (1 - beta1) * g
+    
+     3. Update biased second raw moment estimate (Scale)
+     
+    z = beta2 * z + (1 - beta2) * (g^2)
+
+## Adam Pseudo 2    
+
+     4. Update parameters
+     
+    x = x - eta * (m_hat / (sqrt(z_hat) + epsilon))
+    
+End For Loop
+
+Standard Hyperparameters: $\beta_1 = 0.9$, $\beta_2 = 0.999$, $\epsilon = 10^{-8}$
+
+## Adam Final Remarks
+
+-   Most widely used first-choice optimizers in deep learning. It combines both momentum with per-coordinate adaptive scaling.
+
+-   Adam Issue: issue of accidentally decrease for specific sequence of gradients. This causes effective stepsize to increase wildly and causes it to violate convergence
+
+-   Fix: AMSGrad, Enforce a non-increasing step size by tracking the maximumof the second moment history. By keeping the maximum of all historical zk , the denominator $\sqrt{z_k^{max}}$ never shrinks.
+
+$$\begin{aligned}
+z_k &= \beta_2 z_{k-1} + (1 - \beta_2)(g_k \odot g_k) \\
+z_k^{max} &= \max(z_{k-1}^{max}, z_k) \\
+x_{k+1} &= x_k - \eta \frac{m_k}{\sqrt{z_k^{max}} + \epsilon}
+\end{aligned}$$
+
+## AdamW: The Regularization Problem
+
+-   **Motivation:** Standard Adam struggles with $L_2$ regularization (weight decay).
+
+-   **The Flaw:** If we add $L_2$ regularization, the objective becomes $F(x) = f(x) + \frac{\lambda}{2}||x||_{2}^{2}$. The gradient used by Adam becomes $g_{k} = \nabla f(x_{k}) + \lambda x_{k}$.
+
+-   **Why is this bad?** The penalty term $\lambda x_{k}$ gets mixed directly into Adam's variance accumulator ($z_k$).
+
+-   **The Undesirable Result:** Parameters with large historical gradients get their regularization aggressively scaled *down*, while parameters with small gradients get it scaled *up*. We want regularization to decay parameters uniformly, regardless of the optimization landscape's geometry!
+
+## AdamW: The Math & Solution
+
+-   **The Fix:** Decoupled Weight Decay. AdamW uses *only* the gradient of the original objective function for the momentum and variance steps. $$\nabla f(x_{k})$$
+-   **The Decoupled Update:** It applies the parameter decay separately from the adaptive scaling part. $$x_{k+1} = (1 - \eta\lambda)x_{k} - \eta \frac{\hat{m}_{k}}{\sqrt{\hat{z}_{k}} + \epsilon}$$
+-   **Key Point:** Adam is designed to adaptively scale the gradient. AdamW enforces that the mathematical regularization penalty should *not* be scaled that way.
+
+## AdamW Pseudo
+
+Initialization:
+
+    m = 0    // Initialize 1st moment vector
+    
+    z = 0    // Initialize 2nd moment vector
+
+For k = 1 to max_iter do:
+
+     1. Compute gradient of the unregularized objective function
+     
+    g = compute_gradient(f(x)) 
+    
+     2. Update biased first moment estimate
+     
+    m = beta1 * m + (1 - beta1) * g
+    
+     3. Update biased second raw moment estimate
+     
+    z = beta2 * z + (1 - beta2) * (g^2)
+
+## AdamW Pseudo
+
+    
+    4. Decoupled parameter update
+    
+    x = (1 - eta * lambda) * x - eta 
+    * (m_hat / (sqrt(z_hat) + epsilon))
+    
+End For
+
+## Comparison
+
+```{r}
+library(ggplot2)
+
+
+# 1. SETUP: ILL-CONDITIONED QUADRATIC WITH AN OFFSET
+# We use the highly ill-conditioned matrix from your lecture's Motivating Example III
+Q <- matrix(c(2.505, -2.495, 
+             -2.495,  2.505), nrow = 2, byrow = TRUE)
+
+# The unregularized minimum is at a = (7, 7)
+a <- matrix(c(7, 7), ncol = 1)
+lambda <- 0.5 # Strong L2 Regularization penalty
+
+# Total Objective Function: F(x) = f(x) + L2 Penalty
+# F(x) = 0.5 * (x - a)^T * Q * (x - a) + 0.5 * lambda * ||x||^2
+F_obj <- function(x) {
+  x_mat <- matrix(x, ncol = 1)
+  term1 <- 0.5 * t(x_mat - a) %*% Q %*% (x_mat - a)
+  term2 <- 0.5 * lambda * sum(x_mat^2)
+  return(as.numeric(term1 + term2))
+}
+
+# 2. STANDARD ADAM (Coupled Weight Decay)
+
+gd_adam <- function(x0, eta, lambda, max_iter = 400) {
+  x <- matrix(x0, ncol = 1)
+  m <- matrix(0, nrow = 2, ncol = 1)
+  z <- matrix(0, nrow = 2, ncol = 1)
+  beta1 <- 0.9; beta2 <- 0.999; eps <- 1e-8
+  
+  path <- data.frame(x1 = x[1], x2 = x[2], Iteration = 0, Method = "Adam")
+  
+  for (k in 1:max_iter) {
+    # FLAW: Regularization is mixed into the gradient BEFORE variance scaling
+    g <- Q %*% (x - a) + lambda * x 
+    
+    m <- beta1 * m + (1 - beta1) * g
+    z <- beta2 * z + (1 - beta2) * (g^2)
+    
+    # m_hat <- m / (1 - beta1^k)
+    # z_hat <- z / (1 - beta2^k)
+    
+    x <- x - eta * (m / (sqrt(z) + eps))
+    path <- rbind(path, data.frame(x1 = x[1], x2 = x[2], Iteration = k, Method = "Adam"))
+  }
+  return(path)
+}
+
+
+# 3. ADAM-W (Decoupled Weight Decay)
+gd_adamw <- function(x0, eta, lambda, max_iter = 400) {
+  x <- matrix(x0, ncol = 1)
+  m <- matrix(0, nrow = 2, ncol = 1)
+  z <- matrix(0, nrow = 2, ncol = 1)
+  beta1 <- 0.9; beta2 <- 0.999; eps <- 1e-8
+  
+  path <- data.frame(x1 = x[1], x2 = x[2], Iteration = 0, Method = "AdamW")
+  
+  for (k in 1:max_iter) {
+    # FIX: Gradient of ONLY the original unregularized objective
+    g <- Q %*% (x - a) 
+    
+    m <- beta1 * m + (1 - beta1) * g
+    z <- beta2 * z + (1 - beta2) * (g^2)
+    
+    # m_hat <- m / (1 - beta1^k)
+    # z_hat <- z / (1 - beta2^k)
+    
+    # Decoupled weight decay applied directly to x
+    x <- (1 - eta * lambda) * x - eta * (m / (sqrt(z) + eps))
+    path <- rbind(path, data.frame(x1 = x[1], x2 = x[2], Iteration = k, Method = "AdamW"))
+  }
+  return(path)
+}
+
+
+# 4. EXECUTION & PLOTTING
+
+# Initial parameters
+x0 <- c(-2, 8) 
+eta_val <- 0.5
+
+# Run the algorithms
+path_adam <- gd_adam(x0, eta = eta_val, lambda = lambda)
+path_adamw <- gd_adamw(x0, eta = eta_val, lambda = lambda)
+
+# Combine for ggplot
+df_plot <- rbind(path_adam, path_adamw)
+
+# Create contour grid based on the Regularized Objective F(x)
+x1_seq <- seq(-4, 10, length.out = 100)
+x2_seq <- seq(-2, 10, length.out = 100)
+grid <- expand.grid(x1 = x1_seq, x2 = x2_seq)
+grid$z <- apply(grid, 1, function(row) F_obj(c(row[1], row[2])))
+
+# Generate the comparison plot
+ggplot() +
+  geom_contour(data = grid, aes(x = x1, y = x2, z = z), 
+               color = "gray75", bins = 40, size = 0.3) +
+  geom_path(data = df_plot, aes(x = x1, y = x2, color = Method), 
+            size = 1, alpha = 0.8) +
+  geom_point(data = df_plot, aes(x = x1, y = x2, color = Method), 
+             size = 1.5, alpha = 0.5) +
+  geom_point(aes(x = x0[1], y = x0[2]), color = "black", size = 4, shape = 4, stroke = 2) +
+  scale_color_manual(values = c("Adam" = "#E66100", "AdamW" = "#5D3A9B")) +
+  labs(
+    title = "Adam vs. AdamW on a Regularized Objective",
+    subtitle = "Adam distorts the L2 penalty; AdamW decouples it.",
+    x = "x1", y = "x2", color = "Optimizer"
+  ) +
+  theme_minimal() +
+  coord_fixed(xlim = c(-4, 10), ylim = c(-2, 10)) +
+  theme(legend.position = "bottom",
+        plot.title = element_text(face = "bold", size = 14))
+```
+
+# Stochastic Gradient Descent
+
+## Motivation
+
+- SGD has become the workhorse algorithm for training machine learning and deep neural network models. 
+
+Problems to solve:
+
+- **Scale**: The dataset(size m) is extremely large. Full gradient computation is computationally prohibitive.
+
+- **Memory**: The data cannot fit into RAM, it may need streaming or out-of-core processing. 
+
+- **Non-Convexity**: The inherent noise in the gradient estimate helps escape
+shallow local minima and saddle points.
+
+Note: All previous issues regarding careful selection of the step size and the need
+for momentum in ill-conditioned optimization surfaces are directly applicable to
+SGD.
+
+## Setting up the Problem
+
+**The Problem**: We want to find a weight vector $\theta$ that best predicts a continuous target $y$ given features $x$. Our dataset consists of $m$ samples.
+
+**Matrix Formulation**:
+- Let $X \in \mathbb{R}^{m \times p}$ be the design matrix, where each row is a sample $x_i^T$ (including an intercept term).
+
+- Let $y \in \mathbb{R}^{m}$ be the column vector of targets.
+
+- Let $\theta \in \mathbb{R}^{p}$ be the column vector of parameters (weights).
+
+Our predicted values can be written in matrix form as:
+$$\hat{y} = X\theta$$
+
+## Linear Regression: Objective Function (SSE)
+
+**The Objective**: We want to minimize the Sum of Squared Errors (SSE) over the entire dataset. We often multiply by $\frac{1}{2}$ to make the derivative cleaner later.
+
+$$J(\theta) = \frac{1}{2} \sum_{i=1}^{m} (x_i^T \theta - y_i)^2$$
+
+**Deriving the Loss in Matrix Form**:
+We can rewrite the SSE objective strictly using matrix operations:
+$$J(\theta) = \frac{1}{2} (X\theta - y)^T (X\theta - y)$$
+
+Expanding the terms:
+$$J(\theta) = \frac{1}{2} \left( (X\theta)^T(X\theta) - (X\theta)^T y - y^T(X\theta) + y^T y \right)$$
+$$J(\theta) = \frac{1}{2} \left( \theta^T X^T X \theta - 2y^T X \theta + y^T y \right)$$
+
+## Linear Regression: Deriving the Gradient
+
+To minimize $J(\theta)$ via Gradient Descent, we need its derivative with respect to the vector $\theta$.
+
+**Matrix Derivative**:
+$$\nabla_\theta J(\theta) = \nabla_\theta \left[ \frac{1}{2} \left( \theta^T X^T X \theta - 2y^T X \theta + y^T y \right) \right]$$
+$$\nabla_\theta J(\theta) = \frac{1}{2} \left( 2X^T X \theta - 2X^T y \right)$$
+$$\nabla_\theta J(\theta) = X^T X \theta - X^T y = X^T(X\theta - y)$$
+
+**Summation Form (Standard GD)**:
+$$\nabla_\theta J(\theta) = \sum_{i=1}^{m} (x_i^T \theta - y_i)x_i$$
+
+*Standard GD evaluates this across all $m$ points simultaneously.*
+
+## Logistic Regression: Motivation & Setup
+
+**The Problem**: Now we want to predict a binary classification target $y_i \in \{0, 1\}$. 
+
+**The Hypothesis**: Linear regression can output values outside $[0,1]$. Instead, we map our linear output through a sigmoid function $\sigma(z) = \frac{1}{1 + e^{-z}}$ to represent a probability.
+
+Our hypothesis function becomes:
+$$h_\theta(x_i) = \sigma(x_i^T \theta) = \frac{1}{1 + e^{-x_i^T \theta}}$$
+
+This gives us the probability of a single outcome:
+$$P(y_i = 1 | x_i; \theta) = h_\theta(x_i)$$
+$$P(y_i = 0 | x_i; \theta) = 1 - h_\theta(x_i)$$
+
+Combining these into a single expression for a single sample $i$:
+$$P(y_i | x_i; \theta) = h_\theta(x_i)^{y_i} (1 - h_\theta(x_i))^{1 - y_i}$$
+
+## Logistic Regression: The Likelihood Function
+
+Assuming our $m$ training samples are independent, the probability of observing our entire dataset is the product of the individual probabilities. This is called the **Likelihood Function**:
+
+$$L(\theta) = \prod_{i=1}^{m} P(y_i | x_i; \theta) = \prod_{i=1}^{m} h_\theta(x_i)^{y_i} (1 - h_\theta(x_i))^{1 - y_i}$$
+
+**Why Maximize?** We want to find the parameters $\theta$ that make the data we actually observed as probable as possible. Therefore, our statistical goal is to *maximize* $L(\theta)$.
+
+## Logistic Regression: Log-Likelihood & The Objective
+
+Multiplying many small probabilities leads to numerical underflow, and derivatives of products are messy. We fix this by taking the natural logarithm, creating the **Log-Likelihood**, $\ell(\theta)$:
+
+$$\ell(\theta) = \log L(\theta) = \sum_{i=1}^{m} \left[ y_i \log h_\theta(x_i) + (1 - y_i) \log(1 - h_\theta(x_i)) \right]$$
+
+**Why Negative Log-Likelihood?** Optimization algorithms (like Gradient Descent) are conventionally designed to *minimize* an objective function. Maximizing $\ell(\theta)$ is mathematically identical to minimizing $-\ell(\theta)$. 
+
+Thus, our final Loss Function (Log Loss / Cross-Entropy) is:
+$$J(\theta) = -\sum_{i=1}^{m} \left[ y_i \log h_\theta(x_i) + (1 - y_i) \log(1 - h_\theta(x_i)) \right]$$
+
+## Logistic Regression: Deriving the Gradient (Part 1)
+
+To use Gradient Descent, we need $\nabla_\theta J(\theta)$. We use the chain rule and the convenient property of the sigmoid derivative: $\sigma'(z) = \sigma(z)(1 - \sigma(z))$.
+
+Let's find the partial derivative with respect to a single weight $\theta_j$:
+$$\frac{\partial}{\partial \theta_j} J(\theta) = -\sum_{i=1}^{m} \left[ y_i \frac{1}{h_\theta(x_i)} - (1 - y_i) \frac{1}{1 - h_\theta(x_i)} \right] \frac{\partial}{\partial \theta_j} h_\theta(x_i)$$
+
+Applying the sigmoid derivative $\frac{\partial}{\partial \theta_j} h_\theta(x_i) = h_\theta(x_i)(1 - h_\theta(x_i))x_{ij}$:
+
+$$\frac{\partial}{\partial \theta_j} J(\theta) = -\sum_{i=1}^{m} \left[ y_i (1 - h_\theta(x_i)) - (1 - y_i) h_\theta(x_i) \right] x_{ij}$$
+
+## Logistic Regression: Deriving the Gradient (Part 2)
+
+Expanding the terms inside the bracket:
+$$\frac{\partial}{\partial \theta_j} J(\theta) = -\sum_{i=1}^{m} \left[ y_i - y_i h_\theta(x_i) - h_\theta(x_i) + y_i h_\theta(x_i) \right] x_{ij}$$
+
+The $y_i h_\theta(x_i)$ terms cancel out:
+$$\frac{\partial}{\partial \theta_j} J(\theta) = -\sum_{i=1}^{m} \left[ y_i - h_\theta(x_i) \right] x_{ij} = \sum_{i=1}^{m} \left( h_\theta(x_i) - y_i \right) x_{ij}$$
+
+**Full Gradient Vector (Standard GD)**:
+$$\nabla_\theta J(\theta) = \sum_{i=1}^{m} (h_\theta(x_i) - y_i)x_i$$
+
+*Notice this takes the exact same mathematical form as the linear regression gradient!*
+
+## The Connection to Stochastic Gradient Descent
+
+For both Linear Regression (SSE) and Logistic Regression (Negative Log-Likelihood), the full gradient requires a massive summation over all $m$ data points:
+
+$$\nabla_\theta J(\theta) = \sum_{i=1}^{m} (\text{Prediction}_i - y_i)x_i$$
+
+**The Big Idea of SGD**: 
+If we isolate the gradient calculation for just a *single* data point $i$:
+$$\nabla_\theta J_i(\theta) = (\text{Prediction}_i - y_i)x_i$$
+
+Instead of calculating $m$ gradients to make one slow, perfect update to $\theta$, SGD uses the gradient of just *one* sample (or a small mini-batch) to make many fast, noisy updates.
+
+## Stochastic Gradient Descent: The Algorithm
+**Motivation**: Full GD is too slow when $n$ is in the millions. SGD uses a random subset (or a single point) to approximate the true gradient.
+
+**Step 1: Shuffle**. Randomly shuffle the training dataset to prevent cycles.
+
+**Step 2: Iterate**. For each epoch (full pass over data):
+  For each data point $i \in \{1, \dots, m\}$:
+  
+  1. Compute the stochastic gradient: $g_i = \nabla_\theta J_i(\theta)$
+  
+  2. Update parameters: $\theta = \theta - \eta \cdot g_i$
+
+**Remark**: $\eta$ is the learning rate. Because $g_i$ is a noisy estimate of the true full gradient, the updates will rapidly "bounce" around, but generally trend downwards.
+
+## SGD vs. Full GD: Remarks
+- **Computational Cost**: GD takes $O(n)$ time per update. SGD takes $O(1)$ time per update. SGD can make thousands of parameter updates in the time GD takes to make just one.
+
+- **Redundancy**: In large datasets, many examples are similar. GD recalculates these redundancies. SGD learns from a few and moves on.
+
+- **Variance**: GD takes a smooth, direct path to the minimum. SGD takes a noisy, erratic path. This noise can actually be a *feature*, helping SGD bounce out of shallow local minima.
+
+## Selection of Step Size $\eta_k$ (Learning Rate)
+
+1. **Fixed Step Size:**
+  
+  - **Pros:** Simple to implement. Typically selected via trial and error.
+  
+  - **Theory:** The "safety zone" for an $L$-smooth convex function is $\eta \in (0, \frac{2}{L})$, but $L$ is rarely known in practice.
+  
+  - **Cons:** Does not converge to the exact optimum in stochastic settings. It oscillates in a "noise ball" around the solution (radius $\propto \eta$).
+
+2. **Decaying Step Size (Schedulers):**
+  
+  - Necessary for exact convergence in stochastic settings.
+    
+    - **Theory:** $\eta_k$ must decrease to satisfy the Robbins-Monro conditions ($\sum \eta_k = \infty$, $\sum \eta_k^2 < \infty$).
+    
+    - **Common strategies in practice:**
+      1. **Step Decay:** Reduce $\eta$ by a constant factor (e.g., 10) every $K$ epochs.
+      2. **Cosine Annealing:** Smooth decay following a cosine curve.
+      3. **Warm-up:** Start small, increase linearly, then decay (stabilizes early training).
+      
+      
+## Selection of Stepsize: Continuation
+
+3. **Adaptive Methods:**
+  
+  - AdaGrad, RMSprop, Adam, AdamW.
+  
+  - Dynamically adjust the learning rate per-parameter based on gradient history.
+
+4. **Backtracking Line Search:**
+  
+  - **Impractical for SGD:** Requires evaluating the full loss function, negating the computational speed benefit of using mini-batches.
+
+## Visualizing Learning Rate
+```{r}
+library(ggplot2)
+
+# Generate synthetic data for pedagogical illustration
+iterations <- 1:200
+loss_good <- exp(-0.03 * iterations) + runif(200, 0, 0.05)
+loss_high <- exp(-0.01 * iterations) + 0.3 * sin(iterations) + runif(200, 0, 0.2) + 0.5
+loss_low <- exp(-0.005 * iterations) + runif(200, 0, 0.02)
+
+df_lr <- data.frame(
+  Iteration = rep(iterations, 3),
+  Loss = c(loss_good, loss_high, loss_low),
+  Rate = factor(rep(c("Good Rate (Converges)", "Too High (Oscillates/Diverges)", "Too Low (Slow)"), each = 200),
+                levels = c("Too High (Oscillates/Diverges)", "Good Rate (Converges)", "Too Low (Slow)"))
+)
+
+ggplot(df_lr, aes(x = Iteration, y = Loss, color = Rate)) +
+  geom_line(alpha = 0.8, size = 0.8) +
+  theme_minimal() +
+  labs(title = "Effect of Learning Rate on Objective Function",
+       y = "Objective Function Value (Loss)") +
+  scale_color_manual(values = c("firebrick", "forestgreen", "dodgerblue")) +
+  theme(legend.position = "bottom", legend.title = element_blank())
+```
+
+
+
+## Batch size remark
+In practice, we rarely use pure SGD (batch size = 1) or Full GD (batch size = $m$). We use **Mini-Batch SGD**.
+
+- **Pure SGD (Batch Size = 1)**: Maximum noise. Updates are very fast, but variance is extremely high, making it hard to settle at the exact minimum. Cannot utilize vectorized hardware efficiently.
+
+- **Full GD (Batch Size = $m$)**: Zero noise. Perfect gradient path, but each step is computationally expensive. Prone to getting stuck in local minima or saddle points.
+
+- **Mini-Batch SGD (e.g., 32, 64, 128)**: The "Goldilocks" zone. We sample a small subset of $b$ examples. It reduces the variance of the gradient estimate compared to pure SGD, while still injecting enough noise to escape saddle points. It also maximizes matrix-multiplication efficiency on modern CPUs/GPUs.
+
+## Visualizing Parameter Choices: Batch Size
+```{r}
+#| echo: false
+#| fig-width: 7
+#| fig-height: 4
+#| warning: false
+#| message: false
+
+library(ggplot2)
+
+# Generate synthetic data to show variance differences
+iterations <- 1:200
+trend <- exp(-0.04 * iterations)
+
+# Full GD is perfectly smooth, Mini-batch has slight noise, Pure SGD is very noisy
+loss_full <- trend
+loss_mini <- trend + rnorm(200, 0, 0.05 * exp(-0.01 * iterations)) # Noise decays slightly
+loss_sgd <- trend + rnorm(200, 0, 0.15) # Constant high noise
+
+df_batch <- data.frame(
+  Iteration = rep(iterations, 3),
+  Loss = c(loss_full, loss_mini, loss_sgd),
+  Batch = factor(rep(c("Full GD (Batch = m)", "Mini-Batch (Batch = 32)", "Pure SGD (Batch = 1)"), each = 200),
+                 levels = c("Pure SGD (Batch = 1)", "Mini-Batch (Batch = 32)", "Full GD (Batch = m)"))
+)
+
+ggplot(df_batch, aes(x = Iteration, y = Loss, color = Batch)) +
+  geom_line(alpha = 0.7, size = 0.8) +
+  theme_minimal() +
+  labs(title = "Effect of Batch Size on Optimization Trajectory",
+       y = "Objective Function Value (Loss)") +
+  scale_color_manual(values = c("orange", "purple", "black")) +
+  theme(legend.position = "bottom", legend.title = element_blank())
+```
+
+
+
+## Conditions for Convergence
+For SGD to theoretically converge to a local minimum (or global minimum for convex functions), the sequence of learning rates $\eta_t$ must satisfy the **Robbins-Monro conditions**:
+
+1. **$\sum_{t=1}^{\infty} \eta_t = \infty$**
+   - *Meaning*: The sum of all learning rates must be infinite. This ensures that no matter where you start, the algorithm can travel far enough to reach the minimum.
+
+2. **$\sum_{t=1}^{\infty} \eta_t^2 < \infty$**
+   - *Meaning*: The sum of the squared learning rates must be finite. This guarantees that the step sizes shrink fast enough to eventually settle down and eliminate the variance caused by stochastic sampling.
+   
+## Visualization: Full GD vs SGD
+
+```{r, echo=FALSE, fig.width=6, fig.height=4, warning=FALSE, message=FALSE}
+library(ggplot2)
+
+# Create a simulated quadratic loss landscape
+x1 <- seq(-10, 10, length.out = 100)
+x2 <- seq(-10, 10, length.out = 100)
+grid <- expand.grid(x1 = x1, x2 = x2)
+grid$z <- (grid$x1)^2 + 3 * (grid$x2)^2 # Bowl shape
+
+# Simulated GD Path (Smooth)
+gd_path <- data.frame(
+  x1 = c(-8, -5, -3, -1.5, -0.5, 0),
+  x2 = c(8, 3, 1, 0.3, 0.1, 0),
+  Optimizer = "Standard GD"
+)
+
+# Simulated SGD Path (Noisy)
+set.seed(42)
+sgd_path <- data.frame(
+  x1 = c(-8, -9, -6, -4, -5, -2, -1, 1, -0.5, 0),
+  x2 = c(8, 5, 6, 2, -1, 3, -0.5, 1, -0.2, 0),
+  Optimizer = "SGD"
+)
+
+paths <- rbind(gd_path, sgd_path)
+
+ggplot() +
+  geom_contour(data = grid, aes(x = x1, y = x2, z = z), color = "grey80", bins = 15) +
+  geom_path(data = paths, aes(x = x1, y = x2, color = Optimizer), size = 1) +
+  geom_point(data = paths, aes(x = x1, y = x2, color = Optimizer), size = 2) +
+  geom_point(aes(x = 0, y = 0), color = "black", shape = 4, size = 5, stroke = 2) +
+  scale_color_manual(values = c("Standard GD" = "blue", "SGD" = "darkorange")) +
+  theme_minimal() +
+  labs(title = "Optimization Trajectory: GD vs SGD",
+       x = expression(theta[1]), y = expression(theta[2]))
+
+```
+
+
+# HW Tips
+
+## Pseudo code for the Objective function
+
+Function Sigmoid(z):
+
+    // Computes the logistic sigmoid function
+    
+    Return 1 / (1 + exp(-z))
+    
+End Function
+
+## Continuation
+
+Function Compute_Loss(X, y, beta):
+    // Computes the Negative Log-Likelihood (Binary Cross-Entropy)
+    m = number of rows in X
+    p = Sigmoid(X * beta)  // Matrix multiplication
+    
+    loss = -(1 / m) * sum(y * log(p) + (1 - y) * log(1 - p))
+    
+    Return loss
+    
+End Function
+
+## Continuation 2
+
+Function Compute_Gradient(X_batch, y_batch, beta):
+
+    // Determine the number of samples in the current mini-batch
+    
+    m ← number of rows in X_batch
+    
+    // Calculate the predicted probabilities
+    
+    // (X_batch * beta) represents matrix multiplication
+    
+    p ← Sigmoid(X_batch * beta)
+    
+    // Calculate the gradient of the loss with respect to the weights
+    
+    grad ← (1 / m) * Transpose(X_batch) * (p - y_batch)
+    
+    Return grad
+    
+End Function
+
+## SGD
+
+Algorithm: Mini-Batch Stochastic Gradient Descent (Base)
+
+Inputs:
+
+    X          : Feature matrix
+    
+    y          : Target vector (labels)
+    
+    epochs     : Number of complete passes through the dataset
+    
+    batch_size : Size of each mini-batch
+    
+    lr         : Learning rate (default = 0.01)
+
+## SGD Pseudo 2
+
+Initialization:
+
+    n_samples  = number of rows in X
+    
+    n_features = number of columns in X
+    
+    beta       = column vector of zeros of size (n_features)
+
+For epoch = 1 to epochs do:
+
+    // Shuffle data indices at the start of each epoch
+    
+    indices = random permutation of sequence [1 to n_samples]
+    
+    For i = 1 to n_samples step batch_size do:
+    
+        // Extract mini-batch indices
+        ...
+        
+## SGD Pseudo 3        
+        end_idx = minimum of (i + batch_size - 1) and n_samples
+        
+        batch_idx = indices[i to end_idx]
+
+        // Form the mini-batch
+        
+        X_batch = X[batch_idx]
+        
+        y_batch = y[batch_idx]
+        ...
+        
+## SGD Pseudo 4
+
+        // Compute gradient and update weights
+        
+        grad = Compute_Gradient(X_batch, y_batch, beta)
+        
+        beta = beta - lr * grad
+        
+    End For
+    
+End For
+
+Return beta

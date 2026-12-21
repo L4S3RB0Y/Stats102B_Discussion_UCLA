@@ -1,0 +1,969 @@
+---
+title: "Stats 102B Week 2 Discussion"
+author: "Eduard Bueno"
+format: beamer
+editor: visual
+---
+
+## Agenda
+
+-   **Lecture Recap**:Strategy for Step Size, Heavy Ball, Nesterov's AG
+
+-   **Homework 1 Hints**: 
+
+## Recap: Gradient Descent Algorithm Structure
+
+- **Initialize:** Select a starting point $x_{0} \in \mathbb{R}^{n}$ and set $k=0$.
+
+- **Iterate:** Continue the loop while the stopping criterion is greater than the specified tolerance.
+
+- **Update Rule:** Choose a step size $\eta_{k}$ and update the parameters using the equation: 
+  $$x_{k+1} \leftarrow x_{k} - \eta_{k}\nabla f(x_{k})$$
+
+- **Update Count:** Advance the iteration count $k \leftarrow k+1$.
+
+## Stopping Criteria
+
+- **Gradient Norm (Stationarity):** $||\nabla f(x_{k})||_{2} \le \text{tol}$. This is essential for theoretical convergence, though it can inadvertently catch saddle points in nonconvex problems.
+
+- **Function Value Change (Plateau):** $|f(x_{k+1}) - f(x_{k})| \le \text{tol}$. This is useful when the objective value is the primary concern, but the algorithm may stop prematurely on flat plateaus.
+
+- **Iterate Movement (Step Saturation):** $||x_{k+1} - x_{k}||_{2} \le \text{tol}$. This indicates that the algorithm is no longer moving significantly.
+
+## Tolerance & Practical Notes
+
+- **Maximum Iterations:** Always include a maximum iteration count (e.g., `max_iter = 1000`) to prevent infinite iterations.
+
+- **Tolerance Choice:**
+    
+    - Use stringent values like $10^{-5}$ or $10^{-6}$ for well-behaved objective functions (e.g., convex functions).
+    
+    - Use a more relaxed tolerance like $10^{-3}$ for complex or poorly conditioned functions.
+
+## Strategies for Setting the Step Size
+
+- The behavior and performance of Gradient Descent is regulated by the step size, also known as the learning rate.
+
+- There are four primary approaches to determining the learning rate in practice:
+    1. **Constant Step Size:** $\eta_{k} = \eta$ for all iterations $k$.
+    2. **Backtracking Line Search:** Iteratively shrinks $\eta_{k}$ until a descent condition is met.
+    3. **Exact Line Search:** Analytically optimizes $\eta_{k}$ at each step.
+    4. **Diminishing Step Size:** $\eta_{k} \rightarrow 0$ along a predefined sequence.
+
+## Constant Step Size: L-Smoothness Motivation
+
+- For convex functions, $L$-smoothness means the gradient does not change too quickly.
+
+- The constant $L$ (Lipschitz constant) measures how curved the function $f$ can be.
+
+- **Motivation:** A larger $L$ means sharper valleys and stronger curvature. Therefore, Gradient Descent must take smaller steps $\eta$ to remain stable.
+
+
+## Constant Step Size: Calculating L & Regimes
+
+- **Calculating $L$:** Finding $L$ is usually non-trivial, except for quadratic functions $f(x) = \frac{1}{2}x^{\top}Qx + x^{\top}b + c$. For quadratics, $L = \lambda_{max}(Q)$, which is the maximum eigenvalue of the coefficient matrix $Q$.
+
+- **Step Size Regimes:**
+    
+    - $0 < \eta \le \frac{1}{L}$: The function value decreases every step (monotonic convergence).
+    
+    - $\frac{1}{L} < \eta < \frac{2}{L}$: Still decreases, but may overshoot or zig-zag.
+    
+    - $\eta \ge \frac{2}{L}$: No descent guarantee; the algorithm can bounce, become unstable, or diverge.
+
+## Example I
+```{r, echo=TRUE}
+Q <- matrix(c(2.0, 0.4, 
+              0.4, 1.0), nrow = 2, byrow = TRUE)
+
+f <- function(x) {
+  return(0.5 * t(x) %*% Q %*% x)
+}
+
+grad_f <- function(x) {
+  return(Q %*% x)
+}
+
+# Calculate the Lipschitz constant (L) 
+eigenvalues <- eigen(Q)$values
+L <- max(eigenvalues) # L approx 2.14
+
+c(L, 1/L, 2/L) #Lipschitz, Monotonic, Stability threshold
+
+```
+
+## Example II 
+
+```{r}
+gd_constant <- function(x0, eta, max_iter = 100,
+                        tol = 1e-5) {
+  x <- matrix(x0, ncol = 1)
+  
+  # To store the history of our path and function values
+  path <- list(x = x)
+  f_vals <- c(f(x))
+  
+  for (k in 1:max_iter) {
+    g <- grad_f(x)
+    # Stopping criterion: Gradient Norm (Stationarity)
+    if (sqrt(sum(g^2)) <= tol) {
+      cat("Converged in", k, "iterations.\n")
+      break
+    }
+    x <- x - eta * g #Grad Desc Update
+    
+    # Store history
+    path$x <- cbind(path$x, x)
+    f_vals <- c(f_vals, f(x))
+  }
+  list(path = path$x, f_vals = f_vals)
+}
+```
+
+```{r, echo=TRUE, eval=FALSE}
+gd_constant <- function(x0, eta, max_iter = 100,
+                        tol = 1e-5) {
+  x <- matrix(x0, ncol = 1)
+  
+  # To store the history of our path and function values
+  path <- list(x = x)
+  f_vals <- c(f(x))
+# ... loop continues on next slide ...
+```
+
+## Example II pt2
+```{r, echo=TRUE, eval=FALSE}
+# ... continued from previous slide ...
+  for (k in 1:max_iter) {
+    g <- grad_f(x)
+    
+    # Stopping criterion: Stationarity
+    if (sqrt(sum(g^2)) <= tol) {
+      cat("Converged in", k, "iterations.\n")
+      break
+    }
+    x <- x - eta * g # Grad Desc Update
+    
+    # Store history
+    path$x <- cbind(path$x, x)
+    f_vals <- c(f_vals, f(x))
+  }
+  list(path = path$x, f_vals = f_vals)
+}
+```
+
+## Example III
+
+```{r, echo=TRUE}
+x0 <- c(5, 5)
+
+# Example A: Safe, smooth descent (eta = 0.15 < 1/L)
+res_safe <- gd_constant(x0, eta = 0.15)
+
+# Example B: Oscillatory/Zig-zag descent (eta = 0.5, between 1/L and 2/L)
+res_osc <- gd_constant(x0, eta = 0.50)
+
+# Example C: Divergence (eta = 1.0 > 2/L)
+res_div <- gd_constant(x0, eta = 1.0, max_iter = 15)
+```
+
+
+## Backtracking Line Search (BLS): Motivation
+
+- **The Problem:** We rarely know $L$ for most objective functions, making guessing a constant step size tricky. 
+- Even for quadratics, calculating the maximum eigenvalue of a large matrix $Q$ in high-dimensional spaces carries an extremely expensive upfront cost. This defeats the purpose of Gradient Descent, which is chosen for its cheap per-iteration costs.
+- **The Solution:** We rely on dynamic step-size strategies like BLS that safely "guess and check" local curvature on the fly without needing the global $L$.
+
+## BLS: The Armijo Condition
+
+- **The Armijo Condition:** We accept a step size $\eta_{k}$ only if it guarantees sufficient decrease. 
+- It reduces the choice of step size to a one-variable problem. The condition is mathematically defined as:
+  $$f(x_{k} - \eta_{k}\nabla f(x_{k})) \le f(x_{k}) - \epsilon \eta_{k}||\nabla f(x_{k})||_{2}^{2}$$
+- Graphically, large steps are rejected when the actual decrease in the true function value is not large enough compared to the required decrease line.
+
+## BLS: The Algorithm
+
+- **How it Works:** The key idea is to start with a large step and shrink it until the decrease is sufficient.
+    1. Choose an initial trial step $\eta_{init} > 0$, a decrease parameter $\epsilon \in (0,1)$, and a shrinkage factor $\tau \in (0,1)$.
+    2. Set $\eta \leftarrow \eta_{init}$.
+    3. While the Armijo condition is violated ($f(x_{k} - \eta\nabla f(x_{k})) > f(x_{k}) - \epsilon \eta||\nabla f(x_{k})||_{2}^{2}$), shrink the step size: $\eta \leftarrow \tau\eta$.
+    4. Accept $\eta_{k} = \eta$ and execute the update step.
+
+## Example I
+```{r}
+gd_bls <- function(x0, eta_init = 2, epsilon = 0.25,
+                   tau = 0.5,max_iter = 100, tol = 1e-5) {
+  x <- matrix(x0, ncol = 1)
+  
+  path <- list(x = x)
+  f_vals <- c(f(x))
+  eta_history <- c()
+  
+  for (k in 1:max_iter) {
+    g <- grad_f(x)
+    
+    # Stopping criterion
+    if (sqrt(sum(g^2)) <= tol) {
+      cat("Converged in", k, "iterations.\n")
+      break
+    }
+    
+    # Backtracking Line Search Initialization
+    eta <- eta_init
+    current_f <- f(x)
+    grad_norm_sq <- sum(g^2)
+    
+    # Armijo condition  f(x - eta * g) > f(x) - epsilon * eta * ||g||^2
+    while ( f(x - eta * g) > (current_f - epsilon * eta * grad_norm_sq) ) {
+      eta <- tau * eta # Shrink the step size
+    }
+    
+    # The Gradient Descent Update Rule
+    x <- x - eta * g
+    
+    # Store history
+    path$x <- cbind(path$x, x)
+    f_vals <- c(f_vals, f(x))
+    eta_history <- c(eta_history, eta)
+  }
+  
+  list(path = path$x, f_vals = f_vals, eta_history = eta_history)
+}
+```
+
+```{r, echo=TRUE,eval=FALSE}
+gd_bls <- function(x0, eta_init = 2, epsilon = 0.25,
+                   tau = 0.5,max_iter = 100, tol = 1e-5) {
+  x <- matrix(x0, ncol = 1)
+  
+  path <- list(x = x)
+  f_vals <- c(f(x))
+  eta_history <- c()
+  
+  for (k in 1:max_iter) {
+    g <- grad_f(x)
+    
+    # Stopping criterion
+    if (sqrt(sum(g^2)) <= tol) {
+      cat("Converged in", k, "iterations.\n")
+      break
+    }
+    # ... loop continues on next slide ...
+```
+
+## Example I  pt2
+```{r, echo=TRUE, eval=FALSE}
+# ... continuation...
+    # Backtracking Line Search Initialization
+    eta <- eta_init
+    current_f <- f(x)
+    grad_norm_sq <- sum(g^2)
+    
+    # Armijo condition
+    while ( f(x - eta * g) > (current_f - epsilon * eta * grad_norm_sq) ) {
+      eta <- tau * eta # Shrink the step size
+    }
+
+    x <- x - eta * g #Gradient Descent Update Rule
+    
+    # Store history
+    path$x <- cbind(path$x, x)
+    f_vals <- c(f_vals, f(x))
+    eta_history <- c(eta_history, eta)
+  }
+  
+  list(path = path$x, f_vals = f_vals, eta_history = eta_history)
+}
+```
+
+
+## Example II
+```{r, echo=TRUE}
+res_bls <- gd_bls(x0, eta_init = 2.0, epsilon = 0.25, tau = 0.5)
+
+head(res_bls$eta_history, 5) # take the output and graph it vs  iteration
+```
+
+## Exact & Diminishing Step Sizes
+
+- **Exact Line Search:**
+    
+    - Solves the 1-dim optimization problem to minimize the function: $\eta_{k} = \arg\min_{\eta>0} f(x_{k} - \eta\nabla f(x_{k}))$.
+    
+    - While expensive for general functions, it has a highly efficient closed-form solution for quadratics: $\eta_{k} = \frac{||\nabla f(x_{k})||_{2}^{2}}{\nabla f(x_{k})^{\top}Q\nabla f(x_{k})}$.
+
+- **Diminishing Step Size:**
+    
+    - Requires the step sequence to approach zero ($\lim_{k \rightarrow \infty}\eta_{k} = 0$) but sum to infinity ($\sum_{k=1}^{\infty}\eta_{k} = \infty$).
+    
+    - Examples include $\eta_{k} = \frac{\eta_{0}}{k}$ or $\eta_{k} = \frac{\eta_{0}}{\sqrt{k}}$.
+    
+    - It is rarely used for exact Gradient Descent, but is primarily utilized in Stochastic Gradient Descent (SGD).
+    
+
+## Code Showcase
+
+
+```{r}
+library(palmerpenguins)
+
+#DATA PREPARATION & SCALING
+# Let's predict body_mass_g using flipper_length_mm and bill_depth_mm
+
+penguins_clean <- na.omit(penguins[, c("body_mass_g", "flipper_length_mm",
+                                       "bill_depth_mm")])
+
+# Extract target variable (y)
+y <- penguins_clean$body_mass_g
+
+# Extract predictors and STANDARDIZE them (critical for GD performance!)
+X_raw <- as.matrix(penguins_clean[, c("flipper_length_mm", "bill_depth_mm")])
+X_scaled <- scale(X_raw)
+
+# Add a column of 1s to the design matrix for the intercept term
+X <- cbind(1, X_scaled)
+m <- nrow(X) # Number of observations
+
+
+# OBJECTIVE FUNCTION AND GRADIENT FOR LINEAR REGRESSION
+# Objective: Mean Squared Error (MSE) / 2
+# f(beta) = (1/2m) * ||y - X*beta||^2
+f_lr <- function(beta, X, y) {
+  err <- y - X %*% beta
+  return((1 / (2 * nrow(X))) * sum(err^2))
+}
+
+# Gradient: grad = -(1/m) * X^T (y - X*beta)
+grad_f_lr <- function(beta, X, y) {
+  err <- y - X %*% beta
+  return(-(1 / nrow(X)) * t(X) %*% err)
+}
+
+
+# A. CONSTANT STEP SIZE GD
+gd_constant_lr_hist <- function(X, y, eta = 0.1, max_iter = 5000, tol = 1e-5) {
+  beta <- matrix(0, nrow = ncol(X), ncol = 1)
+  f_history <- numeric() # Vector to store objective function values
+  
+  for (k in 1:max_iter) {
+    # 1. Record current objective function value
+    f_history[k] <- f_lr(beta, X, y)
+    
+    g <- grad_f_lr(beta, X, y)
+    
+    # 2. Check convergence
+    if (sqrt(sum(g^2)) <= tol) {
+      break
+    }
+    
+    # 3. Update beta
+    beta <- beta - eta * g
+  }
+  
+  list(beta = beta, f_hist = f_history)
+}
+
+
+# B BACKTRACKING LINE SEARCH (BLS) GD
+
+gd_bls_lr_hist <- function(X, y, eta_init = 2.0, epsilon = 0.25, tau = 0.5, max_iter = 5000, tol = 1e-5) {
+  beta <- matrix(0, nrow = ncol(X), ncol = 1)
+  f_history <- numeric() # Vector to store objective function values
+  
+  for (k in 1:max_iter) {
+    current_f <- f_lr(beta, X, y)
+    
+    # 1. Record current objective function value
+    f_history[k] <- current_f
+    
+    g <- grad_f_lr(beta, X, y)
+    
+    
+    if (sqrt(sum(g^2)) <= tol) {# Check convergence
+      break
+    }
+    
+    eta <- eta_init
+    grad_norm_sq <- sum(g^2)
+    
+    # Armijo Condition Loop
+    while (f_lr(beta - eta * g, X, y) > current_f - epsilon * eta * grad_norm_sq) {
+      eta <- tau * eta
+    }
+    
+    # Update beta
+    beta <- beta - eta * g
+  }
+  
+  list(beta = beta, f_hist = f_history)
+}
+
+
+# COMPARISON
+
+
+cat("--- Gradient Descent Estimates ---\n")
+beta_constant <- gd_constant_lr_hist(X, y, eta = 0.1)
+beta_bls <- gd_bls_lr_hist(X, y, eta_init = 1.5)
+
+cat("\nConstant Step Size Beta:\n")
+print(beta_constant$beta)
+
+cat("\nBLS Beta:\n")
+print(beta_bls$beta)
+
+cat("\n--- Running Base R lm() ---\n")
+fit_lm <- lm(y ~ X_scaled)
+print(coef(fit_lm))
+```
+
+```{r}
+# Run both methods and store the results
+res_const <- gd_constant_lr_hist(X, y, eta = 0.5)
+res_bls <- gd_bls_lr_hist(X, y, eta_init = 2.0)
+
+# Extract final betas
+beta_const_final <- res_const$beta
+beta_bls_final <- res_bls$beta
+
+# Get the exact least-squares solution using lm()
+beta_OLS <- matrix(coef(fit_lm), ncol = 1)
+
+# Calculate the L2 error norms as requested in the assignment
+l2_error_const <- sqrt(sum((beta_const_final - beta_OLS)^2))
+l2_error_bls <- sqrt(sum((beta_bls_final - beta_OLS)^2))
+
+cat("L2 Error Norm (Constant Step Size):", l2_error_const, "\n")
+cat("L2 Error Norm (BLS):", l2_error_bls, "\n")
+
+```
+
+```{r}
+library(ggplot2)
+
+#data frame for the Constant Step Size history
+df_const <- data.frame(
+  Iteration = 1:length(res_const$f_hist),
+  ObjectiveValue = res_const$f_hist,
+  Method = "Constant Step Size (eta = 0.5)"
+)
+
+#data frame for the BLS history
+df_bls <- data.frame(
+  Iteration = 1:length(res_bls$f_hist),
+  ObjectiveValue = res_bls$f_hist,
+  Method = "Backtracking Line Search"
+)
+
+# Combine them into one dataset for plotting
+df_plot <- rbind(df_const, df_bls)
+
+# Generate the plot
+ggplot(df_plot, aes(x = Iteration, y = ObjectiveValue, color = Method)) +
+  geom_line(size = 1) +
+  scale_y_log10() + # Log scale helps visualize the convergence clearly
+  labs(
+    title = "Convergence Plot: Objective Function vs. Iterations",
+    subtitle = "Comparing Constant Step Size and Backtracking Line Search",
+    x = "Number of Iterations",
+    y = "Objective Function Value (Log10 Scale)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+## The Problem with Standard Gradient Descent
+
+-  **The Massless Particle:** Standard Gradient Descent (GD) acts like a massless particle.  Its movement is determined solely by the current slope of the function.
+
+-  **The Zig-Zag Phenomenon:** When the optimization surface has a narrow valley (high condition number), GD bounces wildly side-to-side, making very slow forward progress.
+
+-  **The Plateau Problem:** If the surface becomes completely flat, the gradient becomes zero, and standard GD stops immediately, even if it is far from the true minimum.
+
+## Polyak's Heavy-Ball: The Mechanics
+
+ The Heavy-Ball method incorporates a momentum coefficient (or inertia parameter), $\xi \in (0,1)$.  We can view this as accumulating a velocity vector $v_k$:
+You can think of this as a hyperparameter that controls inertia. 
+**Velocity View:**
+ $$v_{k} = \xi v_{k-1} + \nabla f(x_{k})$$ 
+ $$x_{k+1} = x_{k} - \eta v_{k}$$ 
+
+ *Notice how the velocity is an exponentially weighted running sum of past gradients*.
+ $$v_{k} = \nabla f(x_{k}) + \xi \nabla f(x_{k-1}) + \xi^{2} \nabla f(x_{k-2}) + \dots$$
+
+## Polyak's Pros
+
+- Acts like a Heavy Ball with mass.
+
+- Retains inertia from previous steps.
+
+- Benefit: It builds up speed to carry momentum through flat regions and reduce zig-zagging in narrow valleys.
+
+## R Code: Heavy-Ball Implementation
+
+```{r, echo=TRUE, eval=FALSE}
+#| size: scriptsize
+gd_heavy_ball <- function(x0, eta, xi = 0.9,
+                          max_iter = 100) {
+  x <- matrix(x0, ncol = 1)
+  v <- matrix(0, nrow = length(x0), ncol = 1) # Initialize velocity
+  
+  for (k in 1:max_iter) {
+    g <- grad_f(x)
+    if (sqrt(sum(g^2)) <= 1e-5) break
+    
+    # Polyak's Velocity Update
+    v <- xi * v + g
+    x <- x - eta * v
+  }
+  return(x)
+}
+```
+
+
+## Nesterov's Accelerated Gradient: Motivation
+
+- **The Problem with Heavy-Ball:** A heavy ball rolling down a hill is fast, but it is also blind. It might build up so much momentum that it violently crashes into the opposite wall of a valley or severely overshoots the minimum.
+- **The "Look-Ahead" Strategy:** Nesterov's method is like a smart ball.  It applies the momentum step *first* to see where it is going to end up, and *then* calculates the gradient at that extrapolated future point.
+-   **Intuition:** It applies a "correction" before the step is fully committed, preventing the algorithm from accelerating blindly into steep inclines.\
+
+## Nesterov's Accelerated Gradient: The Mechanics
+
+Instead of computing the gradient at $x_k$, Nesterov computes it at the predicted position. 
+
+**The 2-Step View:**
+
+1. **Extrapolation:** $y_k = x_k + \xi_k(x_k - x_{k-1})$ 
+
+2. **Gradient Correction:** $x_{k+1} = y_k - \eta_k \nabla f(y_k)$ 
+
+*(Note: $\nabla f(y_k)$ tells us: "What will the slope be after I move?")* 
+
+## R Code: Nesterov's AG
+```{r, echo=TRUE, eval=FALSE}
+#| size: scriptsize
+gd_nesterov <- function(x0, eta, xi = 0.9,
+                        max_iter = 100) {
+  x <- matrix(x0, ncol = 1)
+  x_prev <- x # Track previous x for extrapolation
+  v <- matrix(0, nrow = length(x0), ncol = 1)
+  for (k in 1:max_iter) {
+    # 1. Look-ahead gradient
+    g_ahead <- grad_f(x + xi * v)
+    
+    # 2. Update velocity using the look-ahead gradient
+    v <- xi * v - eta * g_ahead
+    
+    # 3. Update position
+    x <- x + v
+    
+    path <- rbind(path, c(x[1], x[2], k))
+  }
+  return(x)
+}
+```
+
+## Visualizing the Results (Graph Interpretation)
+
+-  **Not a Pure Descent Method:** If you plot the objective function value $f(x_k)$ over iterations for momentum methods, it will *not* decrease monotonically. 
+-  **Overshooting:** Because of the accumulated inertia, the trajectory will often overshoot the optimum and have to "turn around," causing temporary spikes in the objective function value.
+-  **The Trade-off:** Despite these temporary spikes, the overall path to the minimum is significantly faster than standard GD on ill-conditioned quadratic surfaces.
+
+## Comparing Heavy Ball and NAG
+```{r}
+library(ggplot2)
+library(gridExtra)
+
+
+# 1. SETUP: ILL-CONDITIONED QUADRATIC FUNCTION
+# Using Motivating Example II: High condition number causes narrow valleys
+Q <- matrix(c(2.55, -2.45, 
+             -2.45,  2.55), nrow = 2, byrow = TRUE)
+
+f <- function(x) {
+  return(0.5 * t(x) %*% Q %*% x)
+}
+
+grad_f <- function(x) {
+  return(Q %*% x)
+}
+
+
+# 2. POLYAK'S HEAVY BALL ALGORITHM
+
+gd_heavy_ball <- function(x0, eta, xi = 0.75, max_iter = 50) {
+  x <- matrix(x0, ncol = 1)
+  v <- matrix(0, nrow = length(x0), ncol = 1)
+  
+  # Data frame to store the trajectory for plotting
+  path <- data.frame(x1 = x[1], x2 = x[2], Iteration = 0)
+  
+  for (k in 1:max_iter) {
+    g <- grad_f(x)
+    
+    # Velocity update formulation
+    v <- xi * v + g
+    x <- x - eta * v
+    
+    path <- rbind(path, c(x[1], x[2], k))
+  }
+  return(path)
+}
+
+
+# 3. NESTEROV'S ACCELERATED GRADIENT ALGORITHM
+
+gd_nesterov <- function(x0, eta, xi = 0.75, max_iter = 50) {
+  x <- matrix(x0, ncol = 1)
+  v <- matrix(0, nrow = length(x0), ncol = 1)
+  
+  path <- data.frame(x1 = x[1], x2 = x[2], Iteration = 0)
+  
+  for (k in 1:max_iter) {
+    # 1. Look-ahead gradient
+    g_ahead <- grad_f(x + xi * v)
+    
+    # 2. Update velocity using the look-ahead gradient
+    v <- xi * v - eta * g_ahead
+    
+    # 3. Update position
+    x <- x + v
+    
+    path <- rbind(path, c(x[1], x[2], k))
+  }
+  return(path)
+}
+
+
+# 4. CONTOUR GRID GENERATION
+
+x1_seq <- seq(-10, 10, length.out = 150)
+x2_seq <- seq(-10, 10, length.out = 150)
+grid <- expand.grid(x1 = x1_seq, x2 = x2_seq)
+
+# Calculate f(x) for every point on the grid
+grid$z <- apply(grid, 1, function(row) f(c(row[1], row[2])))
+
+
+# 5. EXECUTION & PLOTTING
+# Parameters matching Lecture 2.2 Example II
+x0 <- c(5, 10)
+eta_val <- 0.2
+xi_val <- 0.75
+
+# Run the algorithms
+path_hb <- gd_heavy_ball(x0, eta = eta_val, xi = xi_val)
+path_nag <- gd_nesterov(x0, eta = eta_val, xi = xi_val)
+
+# Reusable plotting function
+plot_trajectory <- function(path_data, title) {
+  ggplot() +
+    # The contour map background
+    geom_contour(data = grid, aes(x = x1, y = x2, z = z), 
+                 color = "gray80", bins = 50, size = 0.3) +
+    # The trajectory line and points
+    geom_path(data = path_data, aes(x = x1, y = x2), color = "red", size = 0.8) +
+    geom_point(data = path_data, aes(x = x1, y = x2), color = "red", size = 1.5) +
+    # Starting point (black X) and Minimum (blue star)
+    geom_point(aes(x = x0[1], y = x0[2]), color = "black", size = 4, shape = 4, stroke = 2) + 
+    geom_point(aes(x = 0, y = 0), color = "blue", size = 4, shape = 8, stroke = 1.5) + 
+    labs(title = title, x = "x1", y = "x2") +
+    theme_minimal() +
+    coord_fixed(xlim = c(-10, 10), ylim = c(-10, 10))
+}
+
+# Generate individual plots
+p1 <- plot_trajectory(path_hb, "Polyak's Heavy Ball")
+p2 <- plot_trajectory(path_nag, "Nesterov's Accelerated Gradient")
+
+# Display them side-by-side for easy comparison
+grid.arrange(p1, p2, ncol = 2)
+```
+
+## Closing Remark on Classical Momentum Methods
+- Polyak and Nestarov methods provide solutions on difficult curvature functions where it greatly differes across coordinates. 
+
+- New Momentum based methods are developed over the last decade
+
+- Enhanced methods, similar to Polyak and Nestarov, do not use a pure descent direction in every iteration. Also uses adaptive methods to set the step size. 
+
+# HW Tips
+
+
+# Adaptive methods 
+
+## The Need for Adaptive Methods
+
+-  **The Limitation of Standard GD:** Standard Gradient Descent uses a single scalar step size $\eta$ for all coordinates. 
+
+-  **The Problem:** If the optimization landscape is "long and narrow" (ill-conditioned), a single $\eta$ is either too small for the flat directions or too large for the steep directions, causing oscillation.
+
+-  **The Solution:** We want a vector of step sizes, unique to each parameter, that adapts based on the geometry of the function. 
+
+-  *Note: In the following formulas, all multiplications, divisions, and square roots are element-wise (Hadamard product, denoted by $\odot$)*.
+
+## AdaGrad: Motivation & Math
+
+-  **Motivation:** Give larger step sizes to rarely active coordinates, and smaller step sizes to frequently active, steep coordinates.
+
+-  **Step 1: Accumulate Squared Gradients.** We maintain a running sum of the squared gradients for each coordinate (initialize $s_{0} = 0$):
+  $$s_{k} = s_{k-1} + g_{k} \odot g_{k}$$
+
+-  **Step 2: Adaptive Update.** Rescale the gradient by the inverse root of this history[cite: 808]:
+  $$x_{k+1} = x_{k} - \frac{\eta}{\sqrt{s_{k}} + \epsilon} \odot g_{k}$$
+   *(where $\epsilon \approx 10^{-8}$ prevents division by zero)*.
+   
+## AdaGrad: Example Code
+
+```{r, echo=TRUE, eval=FALSE}
+#| size: scriptsize
+# AdaGrad Core Logic
+s <- 0  
+for (k in 1:max_iter) {
+  g <- grad_f(x)
+  s <- s + g^2                # Accumulate squared gradients
+  x <- x - (eta / (sqrt(s) + 1e-8)) * g # Element-wise update
+}
+```
+
+## Pros and Cons
+
+- **Pro**:  Excellent for sparse data, like Natural Language Processing. Rare parameters get infrequent updates, keeping their $s_{k}$ small, which allows for larger step sizes when they finally appear.
+
+- **Cons**:  Monotonic Decay. Because $s_{k}$ is a sum of squares, it always grows. $\frac{\eta}{\sqrt{s_k}}$The denominator goes to infinity, forcing the step size to zero, which can cause the algorithm to stop prematurely.
+
+## RMSprop: Motivation & Math
+
+- **Motivation**: Fix AdaGrad's ever-shrinking step sizes by preventing the denominator from growing to infinity.
+
+- **The Fix**: Instead of a strict sum, use an Exponential Moving Average (EMA) of past squared gradients. This "forgets" old history.
+
+- Step 1: EMA Accumulation. (Decay rate $\beta_{2} \in (0,1)$, typically $0.9$ or $0.99$):
+$$z_{k} = \beta_{2} z_{k-1} + (1 - \beta_{2})(g_{k} \odot g_{k})$$
+
+- Step 2: The Update.
+$$x_{k+1} = x_{k} - \frac{\eta}{\sqrt{z_{k}} + \epsilon} \odot g_{k}$$
+
+## RMSprop: Example Code:
+```{r, echo=TRUE, eval=FALSE}
+#| size: scriptsize
+# RMSprop Core Logic
+z <- 0
+beta2 <- 0.99
+for (k in 1:max_iter) {
+  g <- grad_f(x)
+  # Forget old history, add fraction of new gradient
+  z <- beta2 * z + (1 - beta2) * g^2 
+  x <- x - (eta / (sqrt(z) + 1e-8)) * g
+}
+```
+
+## RMSprop Final Remarks
+- Unlike AdaGrad, RMSprop does not keep accumulating all past squared
+gradients forever.
+
+- Its effective step sizes often remain more usable in long stochastic
+training runs, making it suitable for non-convex problems (like Deep Neural
+Networks).
+
+## Adam: Motivation & Math
+- Previous methods make you choose between Momentum and Adaptive step sizes? Why have not both!
+- 1st Moment (Momentum): Mean of gradients.
+$$m_{k} = \beta_{1} m_{k-1} + (1 - \beta_{1})g_{k}$$
+- 2nd Moment (RMSprop): Uncentered variance.
+$$z_{k} = \beta_{2} z_{k-1} + (1 - \beta_{2})(g_{k} \odot g_{k})$$
+
+- Bias Correction: Since $m_0$ and $z_0$ start at 0, they are biased toward 0 early on. We correct this:
+$$\hat{m}_{k} = \frac{m_{k}}{1 - \beta_{1}^{k}}, \quad \hat{z}_{k} = \frac{z_{k}}{1 - \beta_{2}^{k}}$$
+- Update Rule: 
+$$x_{k+1} = x_k - \eta \frac{\hat{m}_k}{\sqrt{\hat{z}_k} + \epsilon}$$
+Hyperparameters:
+$\beta_1, \beta_2, \epsilon$ for the Momentum Decay, Squared Gradient Decay, and epsilon to prevent catastrophic cancellation.
+
+## Adam: Code Example
+```{r, echo=TRUE, eval=FALSE}
+#| size: scriptsize
+# Adam Core Logic (Simplified)
+m <- 0; z <- 0
+for (k in 1:max_iter) {
+  g <- grad_f(x)
+  m <- beta1 * m + (1 - beta1) * g       # Momentum
+  z <- beta2 * z + (1 - beta2) * g^2     # Scale
+  
+  m_hat <- m / (1 - beta1^k)             # Bias correct m
+  z_hat <- z / (1 - beta2^k)             # Bias correct z
+  
+  x <- x - eta * (m_hat / (sqrt(z_hat) + 1e-8))
+}
+```
+Standard Hyperparameters: $\beta_1 = 0.9$, $\beta_2 = 0.999$, $\epsilon = 10^{-8}$
+
+## Adam Final Remarks
+- Most widely used first-choice optimizers in deep learning. It combines both momentum with per-coordinate adaptive scaling.
+
+- Adam Issue: issue of accidentally decrease for specific sequence of gradients. This causes effective stepsize to increase wildly and causes it to violate convergence
+
+- Fix: AMSGrad, Enforce a non-increasing step size by tracking the maximumof the second moment history. By keeping the maximum of all historical zk , the denominator $\sqrt{z_k^{max}}$ never shrinks.
+
+$$\begin{aligned}
+z_k &= \beta_2 z_{k-1} + (1 - \beta_2)(g_k \odot g_k) \\
+z_k^{max} &= \max(z_{k-1}^{max}, z_k) \\
+x_{k+1} &= x_k - \eta \frac{m_k}{\sqrt{z_k^{max}} + \epsilon}
+\end{aligned}$$
+
+## AdamW: The Regularization Problem
+
+- **Motivation:** Standard Adam struggles with $L_2$ regularization (weight decay). 
+
+- **The Flaw:** If we add $L_2$ regularization, the objective becomes $F(x) = f(x) + \frac{\lambda}{2}||x||_{2}^{2}$. The gradient used by Adam becomes $g_{k} = \nabla f(x_{k}) + \lambda x_{k}$.
+
+- **Why is this bad?** The penalty term $\lambda x_{k}$ gets mixed directly into Adam's variance accumulator ($z_k$). 
+
+- **The Undesirable Result:** Parameters with large historical gradients get their regularization aggressively scaled *down*, while parameters with small gradients get it scaled *up*. We want regularization to decay parameters uniformly, regardless of the optimization landscape's geometry!
+
+## AdamW: The Math & Solution
+
+- **The Fix:** Decoupled Weight Decay. AdamW uses *only* the gradient of the original objective function for the momentum and variance steps.
+  $$\nabla f(x_{k})$$
+- **The Decoupled Update:** It applies the parameter decay separately from the adaptive scaling part. 
+  $$x_{k+1} = (1 - \eta\lambda)x_{k} - \eta \frac{\hat{m}_{k}}{\sqrt{\hat{z}_{k}} + \epsilon}$$
+- **Key Point:** Adam is designed to adaptively scale the gradient. AdamW enforces that the mathematical regularization penalty should *not* be scaled that way.
+
+## AdamW: Example & Details
+
+```{r, echo=TRUE, eval=FALSE}
+#| size: scriptsize
+# AdamW Core Logic
+m <- 0; z <- 0
+for (k in 1:max_iter) {
+  # Gradient of the ORIGINAL unregularized objective
+  g <- grad_f(x) 
+  
+  m <- beta1 * m + (1 - beta1) * g
+  z <- beta2 * z + (1 - beta2) * g^2
+  
+  m_hat <- m / (1 - beta1^k)
+  z_hat <- z / (1 - beta2^k)
+  
+  # Decoupled Update: Parameter decay happens separately
+  x <- (1 - eta * lambda) * x - eta * (m_hat / (sqrt(z_hat) + 1e-8))
+}
+```
+
+## Comparison
+```{r}
+library(ggplot2)
+
+
+# 1. SETUP: ILL-CONDITIONED QUADRATIC WITH AN OFFSET
+# We use the highly ill-conditioned matrix from your lecture's Motivating Example III
+Q <- matrix(c(2.505, -2.495, 
+             -2.495,  2.505), nrow = 2, byrow = TRUE)
+
+# The unregularized minimum is at a = (7, 7)
+a <- matrix(c(7, 7), ncol = 1)
+lambda <- 0.5 # Strong L2 Regularization penalty
+
+# Total Objective Function: F(x) = f(x) + L2 Penalty
+# F(x) = 0.5 * (x - a)^T * Q * (x - a) + 0.5 * lambda * ||x||^2
+F_obj <- function(x) {
+  x_mat <- matrix(x, ncol = 1)
+  term1 <- 0.5 * t(x_mat - a) %*% Q %*% (x_mat - a)
+  term2 <- 0.5 * lambda * sum(x_mat^2)
+  return(as.numeric(term1 + term2))
+}
+
+# 2. STANDARD ADAM (Coupled Weight Decay)
+
+gd_adam <- function(x0, eta, lambda, max_iter = 400) {
+  x <- matrix(x0, ncol = 1)
+  m <- matrix(0, nrow = 2, ncol = 1)
+  z <- matrix(0, nrow = 2, ncol = 1)
+  beta1 <- 0.9; beta2 <- 0.999; eps <- 1e-8
+  
+  path <- data.frame(x1 = x[1], x2 = x[2], Iteration = 0, Method = "Adam")
+  
+  for (k in 1:max_iter) {
+    # FLAW: Regularization is mixed into the gradient BEFORE variance scaling
+    g <- Q %*% (x - a) + lambda * x 
+    
+    m <- beta1 * m + (1 - beta1) * g
+    z <- beta2 * z + (1 - beta2) * (g^2)
+    
+    m_hat <- m / (1 - beta1^k)
+    z_hat <- z / (1 - beta2^k)
+    
+    x <- x - eta * (m_hat / (sqrt(z_hat) + eps))
+    path <- rbind(path, data.frame(x1 = x[1], x2 = x[2], Iteration = k, Method = "Adam"))
+  }
+  return(path)
+}
+
+
+# 3. ADAM-W (Decoupled Weight Decay)
+gd_adamw <- function(x0, eta, lambda, max_iter = 400) {
+  x <- matrix(x0, ncol = 1)
+  m <- matrix(0, nrow = 2, ncol = 1)
+  z <- matrix(0, nrow = 2, ncol = 1)
+  beta1 <- 0.9; beta2 <- 0.999; eps <- 1e-8
+  
+  path <- data.frame(x1 = x[1], x2 = x[2], Iteration = 0, Method = "AdamW")
+  
+  for (k in 1:max_iter) {
+    # FIX: Gradient of ONLY the original unregularized objective
+    g <- Q %*% (x - a) 
+    
+    m <- beta1 * m + (1 - beta1) * g
+    z <- beta2 * z + (1 - beta2) * (g^2)
+    
+    m_hat <- m / (1 - beta1^k)
+    z_hat <- z / (1 - beta2^k)
+    
+    # Decoupled weight decay applied directly to x
+    x <- (1 - eta * lambda) * x - eta * (m_hat / (sqrt(z_hat) + eps))
+    path <- rbind(path, data.frame(x1 = x[1], x2 = x[2], Iteration = k, Method = "AdamW"))
+  }
+  return(path)
+}
+
+
+# 4. EXECUTION & PLOTTING
+
+# Initial parameters
+x0 <- c(-2, 8) 
+eta_val <- 0.5
+
+# Run the algorithms
+path_adam <- gd_adam(x0, eta = eta_val, lambda = lambda)
+path_adamw <- gd_adamw(x0, eta = eta_val, lambda = lambda)
+
+# Combine for ggplot
+df_plot <- rbind(path_adam, path_adamw)
+
+# Create contour grid based on the Regularized Objective F(x)
+x1_seq <- seq(-4, 10, length.out = 100)
+x2_seq <- seq(-2, 10, length.out = 100)
+grid <- expand.grid(x1 = x1_seq, x2 = x2_seq)
+grid$z <- apply(grid, 1, function(row) F_obj(c(row[1], row[2])))
+
+# Generate the comparison plot
+ggplot() +
+  geom_contour(data = grid, aes(x = x1, y = x2, z = z), 
+               color = "gray75", bins = 40, size = 0.3) +
+  geom_path(data = df_plot, aes(x = x1, y = x2, color = Method), 
+            size = 1, alpha = 0.8) +
+  geom_point(data = df_plot, aes(x = x1, y = x2, color = Method), 
+             size = 1.5, alpha = 0.5) +
+  geom_point(aes(x = x0[1], y = x0[2]), color = "black", size = 4, shape = 4, stroke = 2) +
+  scale_color_manual(values = c("Adam" = "#E66100", "AdamW" = "#5D3A9B")) +
+  labs(
+    title = "Adam vs. AdamW on a Regularized Objective",
+    subtitle = "Adam distorts the L2 penalty; AdamW decouples it.",
+    x = "x1", y = "x2", color = "Optimizer"
+  ) +
+  theme_minimal() +
+  coord_fixed(xlim = c(-4, 10), ylim = c(-2, 10)) +
+  theme(legend.position = "bottom",
+        plot.title = element_text(face = "bold", size = 14))
+```
+
